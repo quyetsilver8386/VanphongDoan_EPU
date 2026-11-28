@@ -9,6 +9,10 @@ import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 
 public class DangKyCaTrucDialog extends JDialog {
@@ -18,20 +22,70 @@ public class DangKyCaTrucDialog extends JDialog {
     private DefaultTableModel tableModel;
 
     private CaTruc[][] matrixCaTruc = new CaTruc[2][5];
+    private LocalDate mondayOfWeek;
+    private JLabel lblTuanHienTai;
+    private DateTimeFormatter dtfFull = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     public DangKyCaTrucDialog(JFrame parent, NhanSu currentUser) {
         super(parent, "LỊCH TRỰC VĂN PHÒNG ĐOÀN - ĐĂNG KÝ & XIN HỦY CA", true);
         this.currentUser = currentUser;
-        setSize(1350, 580);
+
+        // Nếu mở vào Thứ 7 hoặc Chủ Nhật, tự động lấy Thứ Hai của tuần mới kế tiếp
+        LocalDate today = LocalDate.now();
+        if (today.getDayOfWeek() == DayOfWeek.SATURDAY || today.getDayOfWeek() == DayOfWeek.SUNDAY) {
+            this.mondayOfWeek = today.with(TemporalAdjusters.next(DayOfWeek.MONDAY));
+        } else {
+            this.mondayOfWeek = today.with(DayOfWeek.MONDAY);
+        }
+
+        setSize(1350, 610);
         setLocationRelativeTo(parent);
         setLayout(new BorderLayout(12, 12));
 
-        // --- 1. HEADER HƯỚNG DẪN ---
-        JPanel pnlHeader = new JPanel(new BorderLayout());
-        pnlHeader.setBorder(new EmptyBorder(15, 18, 8, 18));
+        // --- 1. HEADER HƯỚNG DẪN & ĐIỀU HƯỚNG TUẦN ---
+        JPanel pnlHeader = new JPanel(new BorderLayout(10, 8));
+        pnlHeader.setBorder(new EmptyBorder(12, 18, 4, 18));
+
         JLabel lblHuongDan = new JLabel("<html><b>Lịch trực Văn phòng Đoàn (Thứ 2 - Thứ 6):</b> Click chọn <b>đúng 1 ô ca trực</b> rồi bấm nút để Đăng ký hoặc Gửi yêu cầu xin hủy.</html>");
         lblHuongDan.setFont(new Font("Segoe UI", Font.PLAIN, 14));
         pnlHeader.add(lblHuongDan, BorderLayout.WEST);
+
+        // Thanh chuyển tuần bên phải Header
+        JPanel pnlNavWeek = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        JButton btnTuanTruoc = new JButton("<< Tuần trước");
+        lblTuanHienTai = new JLabel();
+        lblTuanHienTai.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        lblTuanHienTai.setForeground(new Color(0, 102, 204));
+        JButton btnTuanSau = new JButton("Tuần tiếp >>");
+        JButton btnTuanMoiNhat = new JButton("Tuần mới nhất");
+
+        Font navFont = new Font("Segoe UI", Font.PLAIN, 12);
+        btnTuanTruoc.setFont(navFont);
+        btnTuanSau.setFont(navFont);
+        btnTuanMoiNhat.setFont(navFont);
+        btnTuanTruoc.setFocusPainted(false);
+        btnTuanSau.setFocusPainted(false);
+        btnTuanMoiNhat.setFocusPainted(false);
+
+        btnTuanTruoc.addActionListener(e -> {
+            mondayOfWeek = mondayOfWeek.minusWeeks(1);
+            loadDataToGrid();
+        });
+        btnTuanSau.addActionListener(e -> {
+            mondayOfWeek = mondayOfWeek.plusWeeks(1);
+            loadDataToGrid();
+        });
+        btnTuanMoiNhat.addActionListener(e -> {
+            jumpToLatestWeek();
+            loadDataToGrid();
+        });
+
+        pnlNavWeek.add(btnTuanTruoc);
+        pnlNavWeek.add(lblTuanHienTai);
+        pnlNavWeek.add(btnTuanSau);
+        pnlNavWeek.add(btnTuanMoiNhat);
+        pnlHeader.add(pnlNavWeek, BorderLayout.EAST);
+
         add(pnlHeader, BorderLayout.NORTH);
 
         // --- 2. BẢNG DẠNG LƯỚI ---
@@ -68,6 +122,8 @@ public class DangKyCaTrucDialog extends JDialog {
         tableLichTruc.getColumnModel().getColumn(0).setPreferredWidth(130);
         tableLichTruc.getColumnModel().getColumn(0).setMaxWidth(130);
 
+        // Tự động ưu tiên hiển thị tuần mới nhất nếu tuần hiện tại chưa có lịch trong CSDL
+        autoSelectActiveWeek();
         loadDataToGrid();
 
         // --- 3. FOOTER NÚT BẤM ---
@@ -104,23 +160,23 @@ public class DangKyCaTrucDialog extends JDialog {
             }
 
             String cellValue = (String) tableModel.getValueAt(row, col);
-            if (cellValue == null || !cellValue.contains("[Mở đăng ký]")) {
-                JOptionPane.showMessageDialog(this, "Ca trực này hiện không ở trạng thái Mở đăng ký!", "Thông báo", JOptionPane.WARNING_MESSAGE);
-                return;
-            }
-
-            if (cellValue.contains("[Đã đăng ký bởi bạn]")) {
+            if (cellValue != null && cellValue.contains("[Đã đăng ký bởi bạn]")) {
                 JOptionPane.showMessageDialog(this, "Bạn đã đăng ký ca trực này rồi!", "Thông báo", JOptionPane.INFORMATION_MESSAGE);
                 return;
             }
 
-            if (cellValue.contains("BĐH")) {
+            if (cellValue != null && cellValue.contains("BĐH")) {
                 JOptionPane.showMessageDialog(this, "Ca trực này đang chờ Ban Điều Hành xử lý yêu cầu hủy!", "Thông báo", JOptionPane.WARNING_MESSAGE);
                 return;
             }
 
-            if (cellValue.contains("[Đã có người đăng ký]") || (targetCa.getMaSV() != null && !targetCa.getMaSV().trim().isEmpty())) {
+            if (cellValue != null && (cellValue.contains("[Đã có người đăng ký]") || (targetCa.getMaSV() != null && !targetCa.getMaSV().trim().isEmpty()))) {
                 JOptionPane.showMessageDialog(this, "Ca trực này đã có thành viên khác nhận!", "Từ chối", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+
+            if (cellValue == null || !cellValue.contains("[Mở đăng ký]")) {
+                JOptionPane.showMessageDialog(this, "Ca trực này hiện chưa mở hoặc đã đóng!", "Thông báo", JOptionPane.WARNING_MESSAGE);
                 return;
             }
 
@@ -188,21 +244,71 @@ public class DangKyCaTrucDialog extends JDialog {
         add(pnlBottom, BorderLayout.SOUTH);
     }
 
+    private void autoSelectActiveWeek() {
+        List<CaTruc> list = caTrucDAO.getAllCaTruc();
+        if (list == null || list.isEmpty()) return;
+
+        LocalDate friday = mondayOfWeek.plusDays(4);
+        boolean hasDataInCurrentWeek = false;
+        LocalDate maxDate = null;
+
+        for (CaTruc ct : list) {
+            if (ct.getNgayTruc() == null || ct.getNgayTruc().trim().isEmpty()) continue;
+            try {
+                LocalDate d = LocalDate.parse(ct.getNgayTruc().trim());
+                if (!d.isBefore(mondayOfWeek) && !d.isAfter(friday)) {
+                    hasDataInCurrentWeek = true;
+                }
+                if (maxDate == null || d.isAfter(maxDate)) {
+                    maxDate = d;
+                }
+            } catch (Exception ignored) {}
+        }
+
+        // Nếu tuần đang chọn chưa có ca trực nào, tự động chuyển tới tuần mới nhất có dữ liệu trong CSDL
+        if (!hasDataInCurrentWeek && maxDate != null) {
+            this.mondayOfWeek = maxDate.with(DayOfWeek.MONDAY);
+        }
+    }
+
+    private void jumpToLatestWeek() {
+        List<CaTruc> list = caTrucDAO.getAllCaTruc();
+        LocalDate maxDate = null;
+        if (list != null) {
+            for (CaTruc ct : list) {
+                if (ct.getNgayTruc() == null || ct.getNgayTruc().trim().isEmpty()) continue;
+                try {
+                    LocalDate d = LocalDate.parse(ct.getNgayTruc().trim());
+                    if (maxDate == null || d.isAfter(maxDate)) {
+                        maxDate = d;
+                    }
+                } catch (Exception ignored) {}
+            }
+        }
+        if (maxDate != null) {
+            this.mondayOfWeek = maxDate.with(DayOfWeek.MONDAY);
+        } else {
+            LocalDate today = LocalDate.now();
+            this.mondayOfWeek = (today.getDayOfWeek() == DayOfWeek.SATURDAY || today.getDayOfWeek() == DayOfWeek.SUNDAY)
+                    ? today.with(TemporalAdjusters.next(DayOfWeek.MONDAY))
+                    : today.with(DayOfWeek.MONDAY);
+        }
+    }
+
     private void loadDataToGrid() {
         tableModel.setRowCount(0);
         matrixCaTruc = new CaTruc[2][5];
 
-        java.time.LocalDate today = java.time.LocalDate.now();
-        java.time.LocalDate monday = today.with(java.time.DayOfWeek.MONDAY);
-        java.time.LocalDate friday = monday.plusDays(4);
+        LocalDate friday = mondayOfWeek.plusDays(4);
+        lblTuanHienTai.setText("Tuần: " + mondayOfWeek.format(dtfFull) + " - " + friday.format(dtfFull));
 
-        java.time.format.DateTimeFormatter fmt = java.time.format.DateTimeFormatter.ofPattern("dd/MM");
+        DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd/MM");
         String[] newHeaders = {
             "Buổi / Ca",
-            "Thứ Hai (" + monday.format(fmt) + ")",
-            "Thứ Ba (" + monday.plusDays(1).format(fmt) + ")",
-            "Thứ Tư (" + monday.plusDays(2).format(fmt) + ")",
-            "Thứ Năm (" + monday.plusDays(3).format(fmt) + ")",
+            "Thứ Hai (" + mondayOfWeek.format(fmt) + ")",
+            "Thứ Ba (" + mondayOfWeek.plusDays(1).format(fmt) + ")",
+            "Thứ Tư (" + mondayOfWeek.plusDays(2).format(fmt) + ")",
+            "Thứ Năm (" + mondayOfWeek.plusDays(3).format(fmt) + ")",
             "Thứ Sáu (" + friday.format(fmt) + ")"
         };
         tableModel.setColumnIdentifiers(newHeaders);
@@ -235,20 +341,22 @@ public class DangKyCaTrucDialog extends JDialog {
             "<html><center><font size='3.5' color='#888888'><i>Chưa mở lịch</i></font></center></html>"
         };
 
-        for (CaTruc ct : list) {
-            if (ct.getNgayTruc() == null || ct.getNgayTruc().isEmpty()) continue;
-            try {
-                java.time.LocalDate ngayCa = java.time.LocalDate.parse(ct.getNgayTruc().trim());
-                if (!ngayCa.isBefore(monday) && !ngayCa.isAfter(friday)) {
-                    int colIndex = ngayCa.getDayOfWeek().getValue();
-                    int rowIndex = (ct.getBuoiTruc() != null && ct.getBuoiTruc().equalsIgnoreCase("Sáng")) ? 0 : 1;
-                    matrixCaTruc[rowIndex][colIndex - 1] = ct;
+        if (list != null) {
+            for (CaTruc ct : list) {
+                if (ct.getNgayTruc() == null || ct.getNgayTruc().trim().isEmpty()) continue;
+                try {
+                    LocalDate ngayCa = LocalDate.parse(ct.getNgayTruc().trim());
+                    if (!ngayCa.isBefore(mondayOfWeek) && !ngayCa.isAfter(friday)) {
+                        int colIndex = ngayCa.getDayOfWeek().getValue();
+                        int rowIndex = (ct.getBuoiTruc() != null && ct.getBuoiTruc().equalsIgnoreCase("Sáng")) ? 0 : 1;
+                        matrixCaTruc[rowIndex][colIndex - 1] = ct;
 
-                    String cellText = formatCellContent(ct);
-                    if (rowIndex == 0) rowSang[colIndex] = cellText;
-                    else rowChieu[colIndex] = cellText;
-                }
-            } catch (Exception ignored) {}
+                        String cellText = formatCellContent(ct);
+                        if (rowIndex == 0) rowSang[colIndex] = cellText;
+                        else rowChieu[colIndex] = cellText;
+                    }
+                } catch (Exception ignored) {}
+            }
         }
 
         tableModel.addRow(rowSang);

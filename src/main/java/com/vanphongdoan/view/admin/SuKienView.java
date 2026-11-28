@@ -5,6 +5,7 @@ import com.vanphongdoan.dao.SuKienDAO;
 import com.vanphongdoan.model.NhanSu;
 import com.vanphongdoan.model.PhanQuyen;
 import com.vanphongdoan.model.SuKien;
+import com.vanphongdoan.util.ExcelExporter;
 import com.vanphongdoan.view.LoginView;
 
 import javax.swing.*;
@@ -103,7 +104,7 @@ public class SuKienView extends JFrame {
         panelHeader.add(lblUser, BorderLayout.EAST);
         add(panelHeader, BorderLayout.NORTH);
 
-        // 2. PANEL FORM BÊN TRÁI (Giữ nguyên bố cục tối giản)
+        // 2. PANEL FORM BÊN TRÁI
         JPanel panelLeft = new JPanel(new BorderLayout());
         panelLeft.setPreferredSize(new Dimension(340, 0));
         panelLeft.setBorder(BorderFactory.createTitledBorder(
@@ -434,34 +435,60 @@ public class SuKienView extends JFrame {
         JMenuItem menuCaTruc = new JMenuItem("Quản lý Ca trực");
         JMenuItem menuSuKien = new JMenuItem("Quản lý Sự kiện");
         JMenuItem menuTruyenThong = new JMenuItem("Quản lý Truyền thông");
+        JMenuItem menuXuatThongKe = new JMenuItem("Xuất thống kê Excel");
 
         menuNhanSu.addActionListener(e -> { new NhanSuView(currentUser).setVisible(true); this.dispose(); });
         menuCaTruc.addActionListener(e -> { new CaTrucView(currentUser).setVisible(true); this.dispose(); });
         menuSuKien.addActionListener(e -> loadDataToTable());
         menuTruyenThong.addActionListener(e -> { new TruyenThongView(currentUser).setVisible(true); this.dispose(); });
 
+        menuXuatThongKe.addActionListener(e -> {
+            String[] options = {"Thống kê hoạt động thành viên (7 cột)", "Xuất danh sách sự kiện đang hiển thị"};
+            int choice = JOptionPane.showOptionDialog(
+                    this,
+                    "Chọn loại báo cáo Excel muốn xuất:",
+                    "Xuất thống kê Excel",
+                    JOptionPane.DEFAULT_OPTION,
+                    JOptionPane.QUESTION_MESSAGE,
+                    null,
+                    options,
+                    options[0]
+            );
+            if (choice == 0) {
+                ExcelExporter.exportThongKeTongHop(this);
+            } else if (choice == 1) {
+                ExcelExporter.exportTableToExcel(
+                        this, table, "BÁO CÁO DANH SÁCH SỰ KIỆN & HOẠT ĐỘNG ĐOÀN", "DanhSach_SuKien"
+                );
+            }
+        });
+
         menuChucNang.add(menuNhanSu);
         menuChucNang.add(menuCaTruc);
         menuChucNang.add(menuSuKien);
         menuChucNang.add(menuTruyenThong);
+        menuChucNang.addSeparator();
+        menuChucNang.add(menuXuatThongKe);
 
-        // Phân quyền Menu Bar đồng bộ với NhanSuView và TruyenThongView
+        // Phân quyền Menu Bar đồng bộ với NhanSuView và CaTrucView
         if (currentUser != null && currentUser.getIdVaiTro() == 2) {
-            Integer idBan = currentUser.getIdBan();
-            boolean quyenCaTruc = (idBan != null && idBan == 1);
-            boolean quyenSuKien = (idBan != null && idBan == 2);
-            boolean quyenTruyenThong = (idBan != null && idBan == 3);
+            boolean quyenCaTruc = false;
+            boolean quyenSuKien = false;
+            boolean quyenTruyenThong = false;
+            boolean quyenXuatBaoCao = false;
 
             PhanQuyen pq = nhanSuDAO.getPhanQuyenByUsername(currentUser.getTenDangNhap());
             if (pq != null) {
-                quyenCaTruc = quyenCaTruc || pq.isQuyenDoiNgoai();
-                quyenSuKien = quyenSuKien || pq.isQuyenSuKien();
-                quyenTruyenThong = quyenTruyenThong || pq.isQuyenTruyenThong();
+                quyenCaTruc = pq.isQuyenDoiNgoai();
+                quyenSuKien = pq.isQuyenSuKien();
+                quyenTruyenThong = pq.isQuyenTruyenThong();
+                quyenXuatBaoCao = pq.isQuyenXuatBaoCao();
             }
 
             menuCaTruc.setEnabled(quyenCaTruc);
             menuSuKien.setEnabled(quyenSuKien);
             menuTruyenThong.setEnabled(quyenTruyenThong);
+            menuXuatThongKe.setEnabled(quyenXuatBaoCao);
         }
 
         menuBar.add(menuHeThong);

@@ -6,7 +6,8 @@ public class PhanQuyen {
     private boolean quyenSuKien;      // Quản lý sự kiện & vị trí hỗ trợ
     private boolean quyenTruyenThong; // Giao task truyền thông & duyệt bài
     private boolean quyenXuatBaoCao;  // Xem thống kê & xuất báo cáo
-
+    private boolean quyenThongKe;
+    
     public PhanQuyen() {}
 
     public PhanQuyen(String tenDangNhap, boolean quyenDoiNgoai, boolean quyenSuKien, boolean quyenTruyenThong, boolean quyenXuatBaoCao) {
@@ -31,4 +32,8 @@ public class PhanQuyen {
 
     public boolean isQuyenXuatBaoCao() { return quyenXuatBaoCao; }
     public void setQuyenXuatBaoCao(boolean quyenXuatBaoCao) { this.quyenXuatBaoCao = quyenXuatBaoCao; }
+    
+    public boolean isQuyenThongKe() { return quyenThongKe;}
+    public void setQuyenThongKe(boolean quyenThongKe) {this.quyenThongKe = quyenThongKe;}
+    
 }

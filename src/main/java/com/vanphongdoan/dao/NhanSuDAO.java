@@ -196,38 +196,39 @@ public class NhanSuDAO {
 
     // 8. LẤY THÔNG TIN PHÂN QUYỀN
     public PhanQuyen getPhanQuyenByUsername(String username) {
-        String sql = "SELECT * FROM PhanQuyenBanDieuHanh WHERE TenDangNhap = ? OR MaSV = ?";
+        if (username == null || username.trim().isEmpty()) return null;
+        String sql = "SELECT * FROM PhanQuyenBanDieuHanh WHERE LTRIM(RTRIM(TenDangNhap)) = ?";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, username);
-            ps.setString(2, username);
+            ps.setString(1, username.trim());
 
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
                     PhanQuyen pq = new PhanQuyen();
-                    try { pq.setTenDangNhap(rs.getString(1)); } catch (Exception ignored) {}
-                    try { pq.setQuyenDoiNgoai(rs.getBoolean("QuyenDoiNgoai")); } catch (Exception ignored) {}
-                    try { pq.setQuyenSuKien(rs.getBoolean("QuyenSuKien")); } catch (Exception ignored) {}
-                    try { pq.setQuyenTruyenThong(rs.getBoolean("QuyenTruyenThong")); } catch (Exception ignored) {}
-                    try { pq.setQuyenXuatBaoCao(rs.getBoolean("QuyenXuatBaoCao")); } catch (Exception ignored) {}
+                    pq.setTenDangNhap(rs.getString("TenDangNhap").trim());
+                    pq.setQuyenDoiNgoai(rs.getBoolean("QuyenDoiNgoai"));
+                    pq.setQuyenSuKien(rs.getBoolean("QuyenSuKien"));
+                    pq.setQuyenTruyenThong(rs.getBoolean("QuyenTruyenThong"));
+                    pq.setQuyenXuatBaoCao(rs.getBoolean("QuyenXuatBaoCao"));
                     return pq;
                 }
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            e.printStackTrace();
         }
         return null;
     }
 
     // 9. LƯU THÔNG TIN PHÂN QUYỀN
     public boolean savePhanQuyen(PhanQuyen pq) {
-        if (pq == null) return false;
-        String sql = "IF EXISTS (SELECT 1 FROM PhanQuyenBanDieuHanh WHERE TenDangNhap = ?) " +
-                     "    UPDATE PhanQuyenBanDieuHanh SET QuyenDoiNgoai = ?, QuyenSuKien = ?, QuyenTruyenThong = ?, QuyenXuatBaoCao = ? WHERE TenDangNhap = ? " +
+        if (pq == null || pq.getTenDangNhap() == null) return false;
+        String user = pq.getTenDangNhap().trim();
+        String sql = "IF EXISTS (SELECT 1 FROM PhanQuyenBanDieuHanh WHERE LTRIM(RTRIM(TenDangNhap)) = ?) " +
+                     "    UPDATE PhanQuyenBanDieuHanh SET QuyenDoiNgoai = ?, QuyenSuKien = ?, QuyenTruyenThong = ?, QuyenXuatBaoCao = ? WHERE LTRIM(RTRIM(TenDangNhap)) = ? " +
                      "ELSE " +
                      "    INSERT INTO PhanQuyenBanDieuHanh (TenDangNhap, QuyenDoiNgoai, QuyenSuKien, QuyenTruyenThong, QuyenXuatBaoCao) VALUES (?, ?, ?, ?, ?)";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            String user = pq.getTenDangNhap();
             ps.setString(1, user);
             ps.setBoolean(2, pq.isQuyenDoiNgoai());
             ps.setBoolean(3, pq.isQuyenSuKien());

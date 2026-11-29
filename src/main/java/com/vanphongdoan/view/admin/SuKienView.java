@@ -467,7 +467,6 @@ public class SuKienView extends JFrame {
         menuChucNang.add(menuCaTruc);
         menuChucNang.add(menuSuKien);
         menuChucNang.add(menuTruyenThong);
-        menuChucNang.addSeparator();
         menuChucNang.add(menuXuatThongKe);
 
         // Phân quyền Menu Bar đồng bộ với NhanSuView và CaTrucView

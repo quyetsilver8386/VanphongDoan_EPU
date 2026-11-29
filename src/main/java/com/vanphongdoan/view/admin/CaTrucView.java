@@ -615,7 +615,6 @@ public class CaTrucView extends JFrame {
         menuQuanLy.add(menuCaTruc);
         menuQuanLy.add(menuSuKien);
         menuQuanLy.add(menuTruyenThong);
-        menuQuanLy.addSeparator();
         menuQuanLy.add(menuXuatThongKe);
 
         // Phân quyền Menu Bar cho Ban Điều hành (ID_VaiTro == 2)

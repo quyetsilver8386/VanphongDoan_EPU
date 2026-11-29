@@ -375,7 +375,6 @@ public class TruyenThongView extends JFrame {
         menuChucNang.add(menuCaTruc);
         menuChucNang.add(menuSuKien);
         menuChucNang.add(menuTruyenThong);
-        menuChucNang.addSeparator();
         menuChucNang.add(menuXuatThongKe);
 
         if (currentUser != null && currentUser.getIdVaiTro() == 2) {

@@ -45,7 +45,7 @@ public class NhanSuView extends JFrame {
             }
         } catch (Exception ignored) {}
 
-        setTitle("QUAN LY NHAN SU - HE THONG VAN PHONG DOAN EPU");
+        setTitle("QUẢN LÝ NHÂN SỰ VĂN PHÒNG ĐOÀN - EPU");
         setSize(1120, 670);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLocationRelativeTo(null);

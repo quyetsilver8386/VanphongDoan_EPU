@@ -74,7 +74,7 @@ public class CaTrucView extends JFrame {
     }
 
     private void initComponents() {
-        setTitle("QUẢN LÝ LỊCH TRỰC VĂN PHÒNG ĐOÀN - EPU");
+        setTitle("QUẢN LÝ CA TRỰC VĂN PHÒNG ĐOÀN - EPU");
         setSize(1240, 740);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLocationRelativeTo(null);

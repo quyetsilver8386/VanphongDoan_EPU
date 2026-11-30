@@ -68,8 +68,8 @@ public class DashboardView extends JFrame {
 
         JButton btnLichTruc = createSolidButton("ĐĂNG KÝ LỊCH TRỰC", new Color(40, 167, 69));
         JButton btnSuKien = createSolidButton("ĐĂNG KÝ SỰ KIỆN", new Color(13, 110, 253));
-        JButton btnNhiemVu = createSolidButton("NHIỆM VỤ TRUYỀN THÔNG", new Color(255, 179, 0));
-        JButton btnHoSo = createSolidButton("HỒ SƠ & THỐNG KÊ CÁ NHÂN", new Color(108, 117, 125));
+        JButton btnNhiemVu = createSolidButton("XEM NHIỆM VỤ TRUYỀN THÔNG", new Color(255, 179, 0));
+        JButton btnHoSo = createSolidButton("XEM THÔNG TIN CÁ NHÂN", new Color(108, 117, 125));
 
         pnlButtons.add(btnLichTruc);
         pnlButtons.add(btnSuKien);

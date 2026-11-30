@@ -77,7 +77,7 @@ public class SuKienView extends JFrame {
     }
 
     private void initComponents() {
-        setTitle("QUẢN LÝ SỰ KIỆN - HỆ THỐNG VĂN PHÒNG ĐOÀN EPU");
+        setTitle("QUẢN LÝ SỰ KIỆN VĂN PHÒNG ĐOÀN - EPU");
         setSize(1240, 720);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLocationRelativeTo(null);

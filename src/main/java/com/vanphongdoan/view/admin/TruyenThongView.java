@@ -83,7 +83,7 @@ public class TruyenThongView extends JFrame {
             }
         } catch (Exception ignored) {}
 
-        setTitle("QUẢN LÝ TRUYỀN THÔNG - HỆ THỐNG VĂN PHÒNG ĐOÀN EPU");
+        setTitle("QUẢN LÝ TRUYỀN THÔNG VĂN PHÒNG ĐOÀN - EPU");
         setSize(1180, 700);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLocationRelativeTo(null);

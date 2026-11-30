@@ -185,15 +185,20 @@ public class NhanSuDAO {
     }
 
     public PhanQuyen getPhanQuyenByUsername(String username) {
-        String sql = "SELECT * FROM PhanQuyenBanDieuHanh WHERE TenDangNhap = ?";
+        if (username == null || username.trim().isEmpty()) {
+            return new PhanQuyen("", false, false, false, false);
+        }
+        String cleanUser = username.trim();
+        String sql = "SELECT * FROM PhanQuyenBanDieuHanh WHERE LTRIM(RTRIM(TenDangNhap)) = ?";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
 
-            ps.setString(1, username);
+            ps.setString(1, cleanUser);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
                     PhanQuyen pq = new PhanQuyen();
-                    pq.setTenDangNhap(rs.getString("TenDangNhap"));
+                    String dbUser = rs.getString("TenDangNhap");
+                    pq.setTenDangNhap(dbUser != null ? dbUser.trim() : cleanUser);
                     pq.setQuyenDoiNgoai(rs.getBoolean("QuyenDoiNgoai"));
                     pq.setQuyenSuKien(rs.getBoolean("QuyenSuKien"));
                     pq.setQuyenTruyenThong(rs.getBoolean("QuyenTruyenThong"));
@@ -204,44 +209,35 @@ public class NhanSuDAO {
         } catch (Exception e) {
             e.printStackTrace();
         }
-        return new PhanQuyen(username, false, false, false, false);
+        return new PhanQuyen(cleanUser, false, false, false, false);
     }
 
     public boolean savePhanQuyen(PhanQuyen pq) {
-        String checkSql = "SELECT COUNT(*) FROM PhanQuyenBanDieuHanh WHERE TenDangNhap = ?";
-        String insertSql = "INSERT INTO PhanQuyenBanDieuHanh (TenDangNhap, QuyenDoiNgoai, QuyenSuKien, QuyenTruyenThong, QuyenXuatBaoCao) VALUES (?, ?, ?, ?, ?)";
-        String updateSql = "UPDATE PhanQuyenBanDieuHanh SET QuyenDoiNgoai = ?, QuyenSuKien = ?, QuyenTruyenThong = ?, QuyenXuatBaoCao = ? WHERE TenDangNhap = ?";
+        if (pq == null || pq.getTenDangNhap() == null || pq.getTenDangNhap().trim().isEmpty()) {
+            return false;
+        }
+        String user = pq.getTenDangNhap().trim();
+        String sql = "IF EXISTS (SELECT 1 FROM PhanQuyenBanDieuHanh WHERE LTRIM(RTRIM(TenDangNhap)) = ?) " +
+                     "    UPDATE PhanQuyenBanDieuHanh SET QuyenDoiNgoai = ?, QuyenSuKien = ?, QuyenTruyenThong = ?, QuyenXuatBaoCao = ? WHERE LTRIM(RTRIM(TenDangNhap)) = ? " +
+                     "ELSE " +
+                     "    INSERT INTO PhanQuyenBanDieuHanh (TenDangNhap, QuyenDoiNgoai, QuyenSuKien, QuyenTruyenThong, QuyenXuatBaoCao) VALUES (?, ?, ?, ?, ?)";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
 
-        try (Connection conn = DatabaseConnection.getConnection()) {
-            boolean exists = false;
-            try (PreparedStatement checkPs = conn.prepareStatement(checkSql)) {
-                checkPs.setString(1, pq.getTenDangNhap());
-                try (ResultSet rs = checkPs.executeQuery()) {
-                    if (rs.next() && rs.getInt(1) > 0) {
-                        exists = true;
-                    }
-                }
-            }
+            ps.setString(1, user);
+            ps.setBoolean(2, pq.isQuyenDoiNgoai());
+            ps.setBoolean(3, pq.isQuyenSuKien());
+            ps.setBoolean(4, pq.isQuyenTruyenThong());
+            ps.setBoolean(5, pq.isQuyenXuatBaoCao());
+            ps.setString(6, user);
 
-            if (exists) {
-                try (PreparedStatement ps = conn.prepareStatement(updateSql)) {
-                    ps.setBoolean(1, pq.isQuyenDoiNgoai());
-                    ps.setBoolean(2, pq.isQuyenSuKien());
-                    ps.setBoolean(3, pq.isQuyenTruyenThong());
-                    ps.setBoolean(4, pq.isQuyenXuatBaoCao());
-                    ps.setString(5, pq.getTenDangNhap());
-                    return ps.executeUpdate() > 0;
-                }
-            } else {
-                try (PreparedStatement ps = conn.prepareStatement(insertSql)) {
-                    ps.setString(1, pq.getTenDangNhap());
-                    ps.setBoolean(2, pq.isQuyenDoiNgoai());
-                    ps.setBoolean(3, pq.isQuyenSuKien());
-                    ps.setBoolean(4, pq.isQuyenTruyenThong());
-                    ps.setBoolean(5, pq.isQuyenXuatBaoCao());
-                    return ps.executeUpdate() > 0;
-                }
-            }
+            ps.setString(7, user);
+            ps.setBoolean(8, pq.isQuyenDoiNgoai());
+            ps.setBoolean(9, pq.isQuyenSuKien());
+            ps.setBoolean(10, pq.isQuyenTruyenThong());
+            ps.setBoolean(11, pq.isQuyenXuatBaoCao());
+
+            return ps.executeUpdate() > 0;
         } catch (Exception e) {
             e.printStackTrace();
             return false;

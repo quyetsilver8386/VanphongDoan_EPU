@@ -12,11 +12,11 @@ public class PhanQuyenDialog extends JDialog {
     private String tenDangNhap;
     private String hoTen;
     private NhanSuDAO nhanSuDAO = new NhanSuDAO();
-
+    
     private JCheckBox chkDoiNgoai;
     private JCheckBox chkSuKien;
     private JCheckBox chkTruyenThong;
-    private JCheckBox chkXuatBaoCao;
+    private JCheckBox chkXuatBaoCao = new JCheckBox("Quyền Xuất thống kê Excel");
     private JButton btnLuu;
     private JButton btnHuy;
 

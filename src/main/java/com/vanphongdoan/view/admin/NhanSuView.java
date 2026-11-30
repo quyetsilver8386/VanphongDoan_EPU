@@ -2,6 +2,8 @@ package com.vanphongdoan.view.admin;
 
 import com.vanphongdoan.dao.NhanSuDAO;
 import com.vanphongdoan.model.NhanSu;
+import com.vanphongdoan.model.PhanQuyen;
+import com.vanphongdoan.util.ExcelExporter;
 import com.vanphongdoan.view.LoginView;
 
 import javax.swing.*;
@@ -43,7 +45,7 @@ public class NhanSuView extends JFrame {
             }
         } catch (Exception ignored) {}
 
-        setTitle("QUAN LY NHAN SU - HE THONG VAN PHONG DOAN EPU");
+        setTitle("QUẢN LÝ NHÂN SỰ VĂN PHÒNG ĐOÀN - EPU");
         setSize(1120, 670);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
@@ -440,7 +442,7 @@ public class NhanSuView extends JFrame {
             }
         });
 
-        // Phân quyền Ban Điều hành (Chỉ giữ 1 listener duy nhất)
+        // Phân quyền Ban Điều hành
         btnPhanQuyen.addActionListener(e -> {
             if (!isAdminUser()) {
                 JOptionPane.showMessageDialog(this,
@@ -544,16 +546,18 @@ public class NhanSuView extends JFrame {
         menuHeThong.addSeparator();
         menuHeThong.add(menuThoat);
 
-        JMenu menuChucNang = new JMenu("Quản lý Chức năng");
+        JMenu menuChucNang = new JMenu("Quản lý chức năng");
         JMenuItem menuNhanSu = new JMenuItem("Quản lý Nhân sự");
         JMenuItem menuCaTruc = new JMenuItem("Quản lý Ca trực");
         JMenuItem menuSuKien = new JMenuItem("Quản lý Sự kiện");
         JMenuItem menuTruyenThong = new JMenuItem("Quản lý Truyền thông");
+        JMenuItem menuXuatThongKe = new JMenuItem("Xuất thống kê Excel");
 
         menuChucNang.add(menuNhanSu);
         menuChucNang.add(menuCaTruc);
         menuChucNang.add(menuSuKien);
         menuChucNang.add(menuTruyenThong);
+        menuChucNang.add(menuXuatThongKe);
 
         menuNhanSu.addActionListener(e -> {
             new NhanSuView(currentUser).setVisible(true);
@@ -575,25 +579,45 @@ public class NhanSuView extends JFrame {
             this.dispose();
         });
 
-        if (currentUser != null && currentUser.getIdVaiTro() == 2) {
-            Integer idBan = currentUser.getIdBan();
-            
-            // 1. Mở mặc định theo Ban chuyên môn của Ban Điều hành
-            boolean quyenCaTruc = (idBan != null && idBan == 1);     // Ban Đối ngoại / Văn phòng
-            boolean quyenSuKien = (idBan != null && idBan == 2);     // Ban Sự kiện
-            boolean quyenTruyenThong = (idBan != null && idBan == 3); // Ban Truyền thông
+        menuXuatThongKe.addActionListener(e -> {
+            String[] options = {"Thống kê hoạt động thành viên (7 cột)", "Xuất danh sách nhân sự hiện tại"};
+            int choice = JOptionPane.showOptionDialog(
+                    this,
+                    "Chọn loại báo cáo Excel muốn xuất:",
+                    "Xuất thống kê Excel",
+                    JOptionPane.DEFAULT_OPTION,
+                    JOptionPane.QUESTION_MESSAGE,
+                    null,
+                    options,
+                    options[0]
+            );
+            if (choice == 0) {
+                ExcelExporter.exportThongKeTongHop(this);
+            } else if (choice == 1) {
+                ExcelExporter.exportTableToExcel(
+                        this, table, "DANH SÁCH NHÂN SỰ VĂN PHÒNG ĐOÀN", "DanhSach_NhanSu"
+                );
+            }
+        });
 
-            // 2. Cộng gộp thêm quyền nếu Admin có cấp riêng trong bảng PhanQuyenBanDieuHanh
-            com.vanphongdoan.model.PhanQuyen pq = nhanSuDAO.getPhanQuyenByUsername(currentUser.getTenDangNhap());
+        if (currentUser != null && currentUser.getIdVaiTro() == 2) {
+            boolean quyenCaTruc = false;
+            boolean quyenSuKien = false;
+            boolean quyenTruyenThong = false;
+            boolean quyenXuatBaoCao = false;
+
+            PhanQuyen pq = nhanSuDAO.getPhanQuyenByUsername(currentUser.getTenDangNhap());
             if (pq != null) {
-                quyenCaTruc = quyenCaTruc || pq.isQuyenDoiNgoai();
-                quyenSuKien = quyenSuKien || pq.isQuyenSuKien();
-                quyenTruyenThong = quyenTruyenThong || pq.isQuyenTruyenThong();
+                quyenCaTruc = pq.isQuyenDoiNgoai();
+                quyenSuKien = pq.isQuyenSuKien();
+                quyenTruyenThong = pq.isQuyenTruyenThong();
+                quyenXuatBaoCao = pq.isQuyenXuatBaoCao();
             }
 
             menuCaTruc.setEnabled(quyenCaTruc);
             menuSuKien.setEnabled(quyenSuKien);
             menuTruyenThong.setEnabled(quyenTruyenThong);
+            menuXuatThongKe.setEnabled(quyenXuatBaoCao);
         }
 
         menuBar.add(menuHeThong);

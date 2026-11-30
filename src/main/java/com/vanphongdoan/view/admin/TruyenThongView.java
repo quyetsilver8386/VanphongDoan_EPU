@@ -4,6 +4,7 @@ import com.vanphongdoan.dao.NhanSuDAO;
 import com.vanphongdoan.dao.TruyenThongDAO;
 import com.vanphongdoan.model.NhanSu;
 import com.vanphongdoan.model.PhanQuyen;
+import com.vanphongdoan.util.ExcelExporter;
 import com.vanphongdoan.view.LoginView;
 
 import javax.swing.*;
@@ -47,6 +48,7 @@ public class TruyenThongView extends JFrame {
     private JMenuItem menuCaTruc;
     private JMenuItem menuSuKien;
     private JMenuItem menuTruyenThong;
+    private JMenuItem menuXuatThongKe;
 
     public TruyenThongView() {
         this(null);
@@ -81,7 +83,7 @@ public class TruyenThongView extends JFrame {
             }
         } catch (Exception ignored) {}
 
-        setTitle("QUẢN LÝ TRUYỀN THÔNG - HỆ THỐNG VĂN PHÒNG ĐOÀN EPU");
+        setTitle("QUẢN LÝ TRUYỀN THÔNG VĂN PHÒNG ĐOÀN - EPU");
         setSize(1180, 700);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
@@ -324,11 +326,12 @@ public class TruyenThongView extends JFrame {
         menuHeThong.addSeparator();
         menuHeThong.add(menuThoat);
 
-        JMenu menuChucNang = new JMenu("Quản lý Chức năng");
+        JMenu menuChucNang = new JMenu("Quản lý chức năng");
         menuNhanSu = new JMenuItem("Quản lý Nhân sự");
         menuCaTruc = new JMenuItem("Quản lý Ca trực");
         menuSuKien = new JMenuItem("Quản lý Sự kiện");
         menuTruyenThong = new JMenuItem("Quản lý Truyền thông");
+        menuXuatThongKe = new JMenuItem("Xuất thống kê Excel");
 
         menuNhanSu.addActionListener(e -> {
             new NhanSuView(currentUser).setVisible(true);
@@ -347,27 +350,51 @@ public class TruyenThongView extends JFrame {
             clearForm();
         });
 
+        menuXuatThongKe.addActionListener(e -> {
+            String[] options = {"Thống kê hoạt động thành viên (7 cột)", "Xuất danh sách ấn phẩm truyền thông"};
+            int choice = JOptionPane.showOptionDialog(
+                    this,
+                    "Chọn loại báo cáo Excel muốn xuất:",
+                    "Xuất thống kê Excel",
+                    JOptionPane.DEFAULT_OPTION,
+                    JOptionPane.QUESTION_MESSAGE,
+                    null,
+                    options,
+                    options[0]
+            );
+            if (choice == 0) {
+                ExcelExporter.exportThongKeTongHop(this);
+            } else if (choice == 1) {
+                ExcelExporter.exportTableToExcel(
+                        this, table, "BÁO CÁO ẤN PHẨM & NHIỆM VỤ TRUYỀN THÔNG", "DanhSach_TruyenThong"
+                );
+            }
+        });
+
         menuChucNang.add(menuNhanSu);
         menuChucNang.add(menuCaTruc);
         menuChucNang.add(menuSuKien);
         menuChucNang.add(menuTruyenThong);
+        menuChucNang.add(menuXuatThongKe);
 
         if (currentUser != null && currentUser.getIdVaiTro() == 2) {
-            Integer idBan = currentUser.getIdBan();
-            boolean quyenCaTruc = (idBan != null && idBan == 1);
-            boolean quyenSuKien = (idBan != null && idBan == 2);
-            boolean quyenTruyenThong = (idBan != null && idBan == 3);
+            boolean quyenCaTruc = false;
+            boolean quyenSuKien = false;
+            boolean quyenTruyenThong = false;
+            boolean quyenXuatBaoCao = false;
 
             PhanQuyen pq = nhanSuDAO.getPhanQuyenByUsername(currentUser.getTenDangNhap());
             if (pq != null) {
-                quyenCaTruc = quyenCaTruc || pq.isQuyenDoiNgoai();
-                quyenSuKien = quyenSuKien || pq.isQuyenSuKien();
-                quyenTruyenThong = quyenTruyenThong || pq.isQuyenTruyenThong();
+                quyenCaTruc = pq.isQuyenDoiNgoai();
+                quyenSuKien = pq.isQuyenSuKien();
+                quyenTruyenThong = pq.isQuyenTruyenThong();
+                quyenXuatBaoCao = pq.isQuyenXuatBaoCao();
             }
 
             menuCaTruc.setEnabled(quyenCaTruc);
             menuSuKien.setEnabled(quyenSuKien);
             menuTruyenThong.setEnabled(quyenTruyenThong);
+            menuXuatThongKe.setEnabled(quyenXuatBaoCao);
         }
 
         menuBar.add(menuHeThong);
@@ -507,4 +534,4 @@ public class TruyenThongView extends JFrame {
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> new TruyenThongView(null).setVisible(true));
     }
-}   
+}

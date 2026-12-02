@@ -14,9 +14,14 @@ import javax.swing.border.TitledBorder;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.text.DecimalFormat;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 
 public class SuKienView extends JFrame {
@@ -30,13 +35,29 @@ public class SuKienView extends JFrame {
     private JComboBox<String> cbTrangThai;
     private JButton btnThem, btnCapNhat, btnXoa, btnLamMoi;
 
-    // Bảng & tìm kiếm bên phải
+    // Bảng & tìm kiếm sự kiện (nửa trên bên phải)
     private JTextField txtTimKiem;
     private JComboBox<String> cbFilterTrangThai;
     private JTable table;
     private DefaultTableModel tableModel;
 
+    // Bảng & điều phối nhân sự tham gia / duyệt hủy (nửa dưới bên phải)
+    private JComboBox<String> cbNhanSuThamGia;
+    private JComboBox<String> cbViTriThamGia;
+    private JButton btnPhanCongViTri;
+    private JButton btnHuyHoacDuyetHuy;
+    private JTable tblThamGia;
+    private DefaultTableModel modelThamGia;
+
+    private int selectedIdSuKien = -1;
     private DecimalFormat df = new DecimalFormat("#,###");
+
+    private static final DateTimeFormatter UI_DATE_FMT = DateTimeFormatter.ofPattern("dd-MM-yyyy");
+    private static final DateTimeFormatter SQL_DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+
+    private static final Color BTN_BLUE   = new Color(0, 102, 204);
+    private static final Color BTN_RED    = new Color(220, 53, 69);
+    private static final Color BTN_ORANGE = new Color(230, 126, 34);
 
     public SuKienView() {
         this(null);
@@ -73,12 +94,13 @@ public class SuKienView extends JFrame {
         } catch (Exception ignored) {}
 
         initComponents();
+        loadNhanSuToComboBox();
         loadDataToTable();
     }
 
     private void initComponents() {
         setTitle("QUẢN LÝ SỰ KIỆN VĂN PHÒNG ĐOÀN - EPU");
-        setSize(1240, 720);
+        setSize(1240, 740);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
         setLayout(new BorderLayout(10, 10));
@@ -95,7 +117,7 @@ public class SuKienView extends JFrame {
         lblTitle.setForeground(Color.WHITE);
 
         String tenUser = (currentUser != null && currentUser.getHoTen() != null)
-                ? currentUser.getHoTen() : "Quản trị viên Văn phòng";
+                ? currentUser.getHoTen() : "Quản trị viên Văn phòng Đoàn";
         JLabel lblUser = new JLabel("Xin chào: " + tenUser);
         lblUser.setFont(new Font("Segoe UI", Font.ITALIC, 13));
         lblUser.setForeground(Color.WHITE);
@@ -126,8 +148,36 @@ public class SuKienView extends JFrame {
         txtMaSK.setToolTipText("Mã sự kiện tự động sinh");
 
         txtTenSK = new JTextField();
-        txtNgayToChuc = new JTextField();
-        txtNgayToChuc.setToolTipText("Nhập theo định dạng YYYY-MM-DD hoặc DD/MM/YYYY");
+
+        txtNgayToChuc = new JTextField() {
+            private final String placeholder = "dd-MM-yyyy";
+
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                if (getText().isEmpty() && !isFocusOwner()) {
+                    Graphics2D g2 = (Graphics2D) g.create();
+                    g2.setColor(new Color(148, 163, 184));
+                    g2.setFont(getFont().deriveFont(Font.PLAIN));
+                    Insets ins = getInsets();
+                    int y = (getHeight() + g2.getFontMetrics().getAscent() - g2.getFontMetrics().getDescent()) / 2;
+                    g2.drawString(placeholder, ins.left + 2, y);
+                    g2.dispose();
+                }
+            }
+        };
+        txtNgayToChuc.setToolTipText("Nhập ngày-tháng-năm theo định dạng dd-MM-yyyy (VD: 12-12-2026)");
+        txtNgayToChuc.addFocusListener(new FocusAdapter() {
+            @Override
+            public void focusGained(FocusEvent e) {
+                txtNgayToChuc.repaint();
+            }
+
+            @Override
+            public void focusLost(FocusEvent e) {
+                txtNgayToChuc.repaint();
+            }
+        });
 
         txtDiaDiem = new JTextField();
         txtKinhPhi = new JTextField("0");
@@ -149,21 +199,21 @@ public class SuKienView extends JFrame {
 
         JPopupMenu popupViTri = new JPopupMenu();
         String[] danhSachViTri = {
-            "MC",
-            "Lễ tân",
-            "Chạy sự kiện",
-            "Hậu cần",
-            "Kỹ thuật / Âm thanh",
-            "Truyền thông / Media",
-            "An ninh / Điều phối"
+                "MC",
+                "Lễ tân",
+                "Chạy sự kiện",
+                "Hậu cần",
+                "Kỹ thuật / Âm thanh",
+                "Truyền thông / Media",
+                "An ninh / Điều phối"
         };
-        java.util.List<JCheckBoxMenuItem> checkItems = new java.util.ArrayList<>();
+        List<JCheckBoxMenuItem> checkItems = new ArrayList<>();
 
         for (String vt : danhSachViTri) {
             JCheckBoxMenuItem item = new JCheckBoxMenuItem(vt);
             item.putClientProperty("CheckBoxMenuItem.doNotCloseOnMouseClick", Boolean.TRUE);
             item.addActionListener(e -> {
-                java.util.List<String> selected = new java.util.ArrayList<>();
+                List<String> selected = new ArrayList<>();
                 for (JCheckBoxMenuItem cb : checkItems) {
                     if (cb.isSelected()) {
                         selected.add(cb.getText());
@@ -214,8 +264,15 @@ public class SuKienView extends JFrame {
 
         panelLeft.add(panelButtons, BorderLayout.SOUTH);
 
-        // 3. PANEL BẢNG BÊN PHẢI
-        JPanel panelCenter = new JPanel(new BorderLayout(6, 8));
+        // 3. PANEL BÊN PHẢI: CHIA 2 TẦNG (DANH SÁCH SỰ KIỆN + NHÂN SỰ THAM GIA & DUYỆT HỦY)
+        JPanel panelRightContainer = new JPanel(new GridBagLayout());
+        GridBagConstraints rgbc = new GridBagConstraints();
+        rgbc.gridx = 0;
+        rgbc.fill = GridBagConstraints.BOTH;
+        rgbc.weightx = 1.0;
+
+        // --- TẦNG TRÊN: DANH SÁCH SỰ KIỆN TRONG HỆ THỐNG ---
+        JPanel panelCenter = new JPanel(new BorderLayout(6, 6));
         panelCenter.setBorder(BorderFactory.createTitledBorder(
                 BorderFactory.createEtchedBorder(),
                 "Danh sách sự kiện trong hệ thống",
@@ -223,7 +280,7 @@ public class SuKienView extends JFrame {
                 new Font("Segoe UI", Font.BOLD, 12)
         ));
 
-        JPanel panelSearch = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 6));
+        JPanel panelSearch = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 4));
         txtTimKiem = new JTextField(16);
         txtTimKiem.setPreferredSize(new Dimension(180, 28));
 
@@ -245,6 +302,7 @@ public class SuKienView extends JFrame {
         };
         table = new JTable(tableModel);
         table.setRowHeight(26);
+        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.getTableHeader().setFont(new Font("Segoe UI", Font.BOLD, 12));
 
         table.getColumnModel().getColumn(0).setMaxWidth(65);
@@ -267,14 +325,96 @@ public class SuKienView extends JFrame {
 
         panelCenter.add(new JScrollPane(table), BorderLayout.CENTER);
 
+        rgbc.gridy = 0;
+        rgbc.weighty = 0.54;
+        rgbc.insets = new Insets(0, 0, 8, 0);
+        panelRightContainer.add(panelCenter, rgbc);
+
+        // --- TẦNG DƯỚI: NHÂN SỰ THAM GIA & DUYỆT YÊU CẦU HỦY ---
+        JPanel panelBottom = new JPanel(new BorderLayout(6, 6));
+        panelBottom.setBorder(BorderFactory.createTitledBorder(
+                BorderFactory.createEtchedBorder(),
+                "Nhân sự tham gia và duyệt yêu cầu hủy của sự kiện đang chọn",
+                TitledBorder.LEFT, TitledBorder.TOP,
+                new Font("Segoe UI", Font.BOLD, 12)
+        ));
+
+        JPanel panelThamGiaBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 4));
+        cbNhanSuThamGia = new JComboBox<>();
+        cbNhanSuThamGia.setPreferredSize(new Dimension(205, 29));
+
+        cbViTriThamGia = new JComboBox<>(danhSachViTri);
+        cbViTriThamGia.setPreferredSize(new Dimension(145, 29));
+
+        btnPhanCongViTri = createFlatActionButton("Phân công / Đổi vị trí", BTN_BLUE);
+        btnPhanCongViTri.setPreferredSize(new Dimension(160, 29));
+
+        btnHuyHoacDuyetHuy = createFlatActionButton("Hủy / Duyệt hủy", BTN_RED);
+        btnHuyHoacDuyetHuy.setPreferredSize(new Dimension(145, 29));
+
+        panelThamGiaBar.add(new JLabel("Nhân sự:"));
+        panelThamGiaBar.add(cbNhanSuThamGia);
+        panelThamGiaBar.add(new JLabel("Vị trí:"));
+        panelThamGiaBar.add(cbViTriThamGia);
+        panelThamGiaBar.add(btnPhanCongViTri);
+        panelThamGiaBar.add(btnHuyHoacDuyetHuy);
+
+        panelBottom.add(panelThamGiaBar, BorderLayout.NORTH);
+
+        String[] colsTG = {"Mã SV", "Họ và tên", "Lớp", "Vị trí đảm nhận", "Trạng thái", "Ghi chú / Lý do xin hủy"};
+        modelThamGia = new DefaultTableModel(colsTG, 0) {
+            @Override public boolean isCellEditable(int row, int column) { return false; }
+        };
+        tblThamGia = new JTable(modelThamGia);
+        tblThamGia.setRowHeight(26);
+        tblThamGia.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        tblThamGia.getTableHeader().setFont(new Font("Segoe UI", Font.BOLD, 12));
+
+        tblThamGia.getColumnModel().getColumn(0).setPreferredWidth(95);
+        tblThamGia.getColumnModel().getColumn(1).setPreferredWidth(155);
+        tblThamGia.getColumnModel().getColumn(2).setPreferredWidth(85);
+        tblThamGia.getColumnModel().getColumn(3).setPreferredWidth(120);
+        tblThamGia.getColumnModel().getColumn(4).setPreferredWidth(135);
+        tblThamGia.getColumnModel().getColumn(5).setPreferredWidth(210);
+
+        // Tô màu nền cam nhạt cho dòng đang chờ duyệt hủy
+        tblThamGia.setDefaultRenderer(Object.class, new DefaultTableCellRenderer() {
+            @Override
+            public Component getTableCellRendererComponent(JTable tbl, Object value,
+                                                           boolean isSelected, boolean hasFocus,
+                                                           int row, int column) {
+                JLabel c = (JLabel) super.getTableCellRendererComponent(tbl, value, isSelected, hasFocus, row, column);
+                String tt = String.valueOf(tbl.getValueAt(row, 4)).toLowerCase();
+
+                if (!isSelected) {
+                    if (tt.contains("hủy")) {
+                        c.setBackground(new Color(255, 238, 204));
+                        c.setForeground(new Color(146, 64, 14));
+                    } else {
+                        c.setBackground(Color.WHITE);
+                        c.setForeground(new Color(30, 41, 59));
+                    }
+                }
+                c.setHorizontalAlignment((column == 0 || column == 2) ? SwingConstants.CENTER : SwingConstants.LEFT);
+                return c;
+            }
+        });
+
+        panelBottom.add(new JScrollPane(tblThamGia), BorderLayout.CENTER);
+
+        rgbc.gridy = 1;
+        rgbc.weighty = 0.46;
+        rgbc.insets = new Insets(0, 0, 0, 0);
+        panelRightContainer.add(panelBottom, rgbc);
+
         // Container chính
         JPanel panelMain = new JPanel(new BorderLayout(10, 10));
         panelMain.setBorder(new EmptyBorder(0, 10, 10, 10));
         panelMain.add(panelLeft, BorderLayout.WEST);
-        panelMain.add(panelCenter, BorderLayout.CENTER);
+        panelMain.add(panelRightContainer, BorderLayout.CENTER);
         add(panelMain, BorderLayout.CENTER);
 
-        // SỰ KIỆN
+        // ==================== SỰ KIỆN ====================
         btnTimKiem.addActionListener(e -> loadDataToTable());
         txtTimKiem.addActionListener(e -> loadDataToTable());
         cbFilterTrangThai.addActionListener(e -> loadDataToTable());
@@ -282,15 +422,35 @@ public class SuKienView extends JFrame {
         table.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
-                int row = table.getSelectedRow();
-                if (row >= 0) {
-                    txtMaSK.setText(tableModel.getValueAt(row, 0).toString());
-                    txtTenSK.setText(tableModel.getValueAt(row, 1).toString());
-                    txtNgayToChuc.setText(tableModel.getValueAt(row, 2).toString());
-                    txtDiaDiem.setText(tableModel.getValueAt(row, 3).toString());
-                    txtKinhPhi.setText(tableModel.getValueAt(row, 4).toString().replace(",", "").replace(".", ""));
-                    txtViTriTuyen.setText(tableModel.getValueAt(row, 5).toString());
-                    cbTrangThai.setSelectedItem(tableModel.getValueAt(row, 6).toString());
+                hienThiChiTietSuKienDuocChon();
+            }
+        });
+
+        // Chọn dòng nhân sự bên dưới -> đồng bộ ComboBox & đổi màu nút duyệt hủy
+        tblThamGia.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                int r = tblThamGia.getSelectedRow();
+                if (r >= 0) {
+                    String maSV = String.valueOf(modelThamGia.getValueAt(r, 0));
+                    String viTri = String.valueOf(modelThamGia.getValueAt(r, 3));
+                    String trangThai = String.valueOf(modelThamGia.getValueAt(r, 4));
+
+                    for (int i = 0; i < cbNhanSuThamGia.getItemCount(); i++) {
+                        if (cbNhanSuThamGia.getItemAt(i).startsWith(maSV + " ")) {
+                            cbNhanSuThamGia.setSelectedIndex(i);
+                            break;
+                        }
+                    }
+                    cbViTriThamGia.setSelectedItem(viTri);
+
+                    if (trangThai.toLowerCase().contains("hủy")) {
+                        btnHuyHoacDuyetHuy.setText("Duyệt hủy đăng ký");
+                        btnHuyHoacDuyetHuy.setBackground(BTN_ORANGE);
+                    } else {
+                        btnHuyHoacDuyetHuy.setText("Hủy phân công");
+                        btnHuyHoacDuyetHuy.setBackground(BTN_RED);
+                    }
                 }
             }
         });
@@ -299,6 +459,50 @@ public class SuKienView extends JFrame {
         btnCapNhat.addActionListener(e -> xuLyCapNhat());
         btnXoa.addActionListener(e -> xuLyXoa());
         btnLamMoi.addActionListener(e -> clearForm());
+
+        btnPhanCongViTri.addActionListener(e -> xuLyPhanCongHoacDoiViTri());
+        btnHuyHoacDuyetHuy.addActionListener(e -> xuLyHuyHoacDuyetHuyThamGia());
+    }
+
+    private JButton createFlatActionButton(String text, Color bg) {
+        JButton btn = new JButton(text) {
+            private boolean hovered = false;
+
+            {
+                addMouseListener(new MouseAdapter() {
+                    @Override
+                    public void mouseEntered(MouseEvent e) {
+                        hovered = true;
+                        repaint();
+                    }
+
+                    @Override
+                    public void mouseExited(MouseEvent e) {
+                        hovered = false;
+                        repaint();
+                    }
+                });
+            }
+
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                Color base = getBackground();
+                g2.setColor(hovered ? base.darker() : base);
+                g2.fillRect(0, 0, getWidth(), getHeight());
+                g2.dispose();
+                super.paintComponent(g);
+            }
+        };
+        btn.setBackground(bg);
+        btn.setForeground(Color.WHITE);
+        btn.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        btn.setContentAreaFilled(false);
+        btn.setBorderPainted(false);
+        btn.setFocusPainted(false);
+        btn.setOpaque(false);
+        btn.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        return btn;
     }
 
     private void addFormField(JPanel panel, String label, JComponent comp, GridBagConstraints gbc, int row) {
@@ -309,6 +513,15 @@ public class SuKienView extends JFrame {
         gbc.gridx = 1; gbc.gridy = row; gbc.weightx = 0.65;
         comp.setPreferredSize(new Dimension(0, 28));
         panel.add(comp, gbc);
+    }
+
+    private void loadNhanSuToComboBox() {
+        cbNhanSuThamGia.removeAllItems();
+        List<NhanSu> list = nhanSuDAO.getAllNhanSu();
+        if (list == null) return;
+        for (NhanSu ns : list) {
+            cbNhanSuThamGia.addItem(ns.getMaSV() + " - " + ns.getHoTen());
+        }
     }
 
     private void loadDataToTable() {
@@ -335,12 +548,147 @@ public class SuKienView extends JFrame {
             tableModel.addRow(new Object[]{
                     sk.getIdSuKien(),
                     sk.getTenSuKien(),
-                    sk.getNgayToChuc(),
+                    toUiDateString(sk.getNgayToChuc()),
                     sk.getDiaDiem(),
                     df.format(sk.getKinhPhi()),
                     viTri,
                     sk.getTrangThai()
             });
+        }
+
+        if (tableModel.getRowCount() > 0) {
+            table.setRowSelectionInterval(0, 0);
+            hienThiChiTietSuKienDuocChon();
+        } else {
+            selectedIdSuKien = -1;
+            modelThamGia.setRowCount(0);
+        }
+    }
+
+    private void hienThiChiTietSuKienDuocChon() {
+        int row = table.getSelectedRow();
+        if (row < 0) return;
+
+        selectedIdSuKien = Integer.parseInt(tableModel.getValueAt(row, 0).toString());
+        txtMaSK.setText(String.valueOf(selectedIdSuKien));
+        txtTenSK.setText(tableModel.getValueAt(row, 1).toString());
+        txtNgayToChuc.setText(toUiDateString(tableModel.getValueAt(row, 2).toString()));
+        txtDiaDiem.setText(tableModel.getValueAt(row, 3).toString());
+        txtKinhPhi.setText(tableModel.getValueAt(row, 4).toString().replace(",", "").replace(".", ""));
+
+        String viTriStr = tableModel.getValueAt(row, 5).toString();
+        txtViTriTuyen.setText(viTriStr);
+        cbTrangThai.setSelectedItem(tableModel.getValueAt(row, 6).toString());
+
+        // Nạp ComboBox Vị trí theo danh sách vị trí tuyển của sự kiện đang chọn
+        cbViTriThamGia.removeAllItems();
+        if (viTriStr != null && !viTriStr.trim().isEmpty()) {
+            for (String vt : viTriStr.split(",")) {
+                if (!vt.trim().isEmpty()) {
+                    cbViTriThamGia.addItem(vt.trim());
+                }
+            }
+        }
+        if (cbViTriThamGia.getItemCount() == 0) {
+            String[] defaults = {"MC", "Lễ tân", "Chạy sự kiện", "Hậu cần", "Kỹ thuật / Âm thanh", "Truyền thông / Media", "An ninh / Điều phối"};
+            for (String d : defaults) cbViTriThamGia.addItem(d);
+        }
+
+        loadDanhSachThamGia();
+    }
+
+    private void loadDanhSachThamGia() {
+        modelThamGia.setRowCount(0);
+        btnHuyHoacDuyetHuy.setText("Hủy / Duyệt hủy");
+        btnHuyHoacDuyetHuy.setBackground(BTN_RED);
+
+        if (selectedIdSuKien <= 0) return;
+
+        List<Object[]> rows = suKienDAO.getDanhSachThamGiaBySuKien(selectedIdSuKien);
+        for (Object[] r : rows) {
+            modelThamGia.addRow(r);
+        }
+    }
+
+    private void xuLyPhanCongHoacDoiViTri() {
+        if (selectedIdSuKien <= 0) {
+            JOptionPane.showMessageDialog(this, "Vui lòng chọn một sự kiện ở bảng trên!", "Cảnh báo", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        String nsItem = (String) cbNhanSuThamGia.getSelectedItem();
+        String viTri = (String) cbViTriThamGia.getSelectedItem();
+        if (nsItem == null || viTri == null) return;
+
+        String maSV = nsItem.split(" - ")[0].trim();
+        if (suKienDAO.phanCongHoacDoiViTri(selectedIdSuKien, maSV, viTri)) {
+            JOptionPane.showMessageDialog(this, "Đã cập nhật phân công vị trí [" + viTri + "] cho nhân sự!");
+            loadDanhSachThamGia();
+        } else {
+            JOptionPane.showMessageDialog(this, "Phân công thất bại!", "Lỗi", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private void xuLyHuyHoacDuyetHuyThamGia() {
+        if (selectedIdSuKien <= 0) {
+            JOptionPane.showMessageDialog(this, "Vui lòng chọn một sự kiện!", "Cảnh báo", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        int row = tblThamGia.getSelectedRow();
+        if (row < 0) {
+            JOptionPane.showMessageDialog(this, "Vui lòng chọn một nhân sự trong bảng tham gia bên dưới!", "Cảnh báo", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        String maSV = String.valueOf(modelThamGia.getValueAt(row, 0));
+        String hoTen = String.valueOf(modelThamGia.getValueAt(row, 1));
+        String trangThai = String.valueOf(modelThamGia.getValueAt(row, 4));
+        String lyDo = String.valueOf(modelThamGia.getValueAt(row, 5));
+
+        if (trangThai.toLowerCase().contains("hủy")) {
+            Object[] options = {"Đồng ý duyệt hủy", "Từ chối xin hủy", "Đóng"};
+            int choice = JOptionPane.showOptionDialog(
+                    this,
+                    "Thành viên: " + hoTen + " (" + maSV + ")\n"
+                    + "Nội dung: " + (lyDo.isEmpty() ? "Không có lý do" : lyDo) + "\n\n"
+                    + "Vui lòng chọn phương án xử lý yêu cầu xin hủy tham gia sự kiện:",
+                    "Phê duyệt yêu cầu hủy đăng ký sự kiện",
+                    JOptionPane.YES_NO_CANCEL_OPTION,
+                    JOptionPane.QUESTION_MESSAGE,
+                    null,
+                    options,
+                    options[0]
+            );
+
+            if (choice == 0) {
+                if (suKienDAO.huyHoacDuyetHuyThamGia(selectedIdSuKien, maSV)) {
+                    JOptionPane.showMessageDialog(this, "Đã duyệt hủy đăng ký sự kiện cho " + hoTen + "!");
+                    loadDanhSachThamGia();
+                } else {
+                    JOptionPane.showMessageDialog(this, "Duyệt hủy thất bại!", "Lỗi", JOptionPane.ERROR_MESSAGE);
+                }
+            } else if (choice == 1) {
+                if (suKienDAO.tuChoiHuyThamGia(selectedIdSuKien, maSV)) {
+                    JOptionPane.showMessageDialog(this, "Đã từ chối yêu cầu xin hủy. Thành viên tiếp tục tham gia sự kiện.");
+                    loadDanhSachThamGia();
+                } else {
+                    JOptionPane.showMessageDialog(this, "Thao tác thất bại!", "Lỗi", JOptionPane.ERROR_MESSAGE);
+                }
+            }
+        } else {
+            int confirm = JOptionPane.showConfirmDialog(
+                    this,
+                    "Bạn có chắc chắn muốn hủy phân công của " + hoTen + " khỏi sự kiện này?",
+                    "Xác nhận hủy phân công",
+                    JOptionPane.YES_NO_OPTION
+            );
+            if (confirm == JOptionPane.YES_OPTION) {
+                if (suKienDAO.huyHoacDuyetHuyThamGia(selectedIdSuKien, maSV)) {
+                    JOptionPane.showMessageDialog(this, "Đã hủy phân công thành công!");
+                    loadDanhSachThamGia();
+                } else {
+                    JOptionPane.showMessageDialog(this, "Thao tác thất bại!", "Lỗi", JOptionPane.ERROR_MESSAGE);
+                }
+            }
         }
     }
 
@@ -350,7 +698,7 @@ public class SuKienView extends JFrame {
             sk.setIdSuKien(Integer.parseInt(txtMaSK.getText().trim()));
         }
         sk.setTenSuKien(txtTenSK.getText().trim());
-        sk.setNgayToChuc(chuanHoaNgaySQL(txtNgayToChuc.getText()));
+        sk.setNgayToChuc(toSqlDateString(txtNgayToChuc.getText()));
         sk.setDiaDiem(txtDiaDiem.getText().trim());
         try {
             String kp = txtKinhPhi.getText().trim().replace(",", "").replace(".", "");
@@ -364,8 +712,9 @@ public class SuKienView extends JFrame {
     }
 
     private void xuLyThem() {
-        if (txtTenSK.getText().trim().isEmpty() || txtNgayToChuc.getText().trim().isEmpty()) {
-            JOptionPane.showMessageDialog(this, "Vui lòng nhập Tên sự kiện và Ngày tổ chức (YYYY-MM-DD)!", "Cảnh báo", JOptionPane.WARNING_MESSAGE);
+        String ngaySql = toSqlDateString(txtNgayToChuc.getText());
+        if (txtTenSK.getText().trim().isEmpty() || ngaySql == null) {
+            JOptionPane.showMessageDialog(this, "Vui lòng nhập Tên sự kiện và Ngày tổ chức đúng dạng dd-MM-yyyy (VD: 12-12-2026)!", "Cảnh báo", JOptionPane.WARNING_MESSAGE);
             return;
         }
         if (suKienDAO.insertSuKien(getFormData())) {
@@ -373,7 +722,7 @@ public class SuKienView extends JFrame {
             loadDataToTable();
             clearForm();
         } else {
-            JOptionPane.showMessageDialog(this, "Thêm thất bại! Kiểm tra lại định dạng ngày (YYYY-MM-DD).", "Lỗi", JOptionPane.ERROR_MESSAGE);
+            JOptionPane.showMessageDialog(this, "Thêm thất bại! Kiểm tra lại dữ liệu và định dạng ngày (dd-MM-yyyy).", "Lỗi", JOptionPane.ERROR_MESSAGE);
         }
     }
 
@@ -382,10 +731,13 @@ public class SuKienView extends JFrame {
             JOptionPane.showMessageDialog(this, "Vui lòng chọn sự kiện cần cập nhật trên bảng!", "Cảnh báo", JOptionPane.WARNING_MESSAGE);
             return;
         }
+        if (toSqlDateString(txtNgayToChuc.getText()) == null) {
+            JOptionPane.showMessageDialog(this, "Ngày tổ chức không hợp lệ! Vui lòng nhập theo dạng dd-MM-yyyy (VD: 12-12-2026).", "Cảnh báo", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
         if (suKienDAO.updateSuKien(getFormData())) {
             JOptionPane.showMessageDialog(this, "Cập nhật sự kiện thành công!");
             loadDataToTable();
-            clearForm();
         } else {
             JOptionPane.showMessageDialog(this, "Cập nhật thất bại!", "Lỗi", JOptionPane.ERROR_MESSAGE);
         }
@@ -399,10 +751,11 @@ public class SuKienView extends JFrame {
         int confirm = JOptionPane.showConfirmDialog(this, "Bạn có chắc muốn xóa sự kiện này?", "Xác nhận", JOptionPane.YES_NO_OPTION);
         if (confirm == JOptionPane.YES_OPTION) {
             int id = Integer.parseInt(txtMaSK.getText().trim());
+            suKienDAO.deleteBySuKien(id);
             if (suKienDAO.deleteSuKien(id)) {
                 JOptionPane.showMessageDialog(this, "Đã xóa sự kiện!");
-                loadDataToTable();
                 clearForm();
+                loadDataToTable();
             } else {
                 JOptionPane.showMessageDialog(this, "Xóa thất bại!", "Lỗi", JOptionPane.ERROR_MESSAGE);
             }
@@ -418,6 +771,9 @@ public class SuKienView extends JFrame {
         txtViTriTuyen.setText("MC, Lễ tân, Chạy sự kiện, Hậu cần");
         cbTrangThai.setSelectedIndex(0);
         table.clearSelection();
+        selectedIdSuKien = -1;
+        modelThamGia.setRowCount(0);
+        txtNgayToChuc.repaint();
     }
 
     private JMenuBar createMenuBar() {
@@ -495,16 +851,34 @@ public class SuKienView extends JFrame {
         return menuBar;
     }
 
-    private String chuanHoaNgaySQL(String input) {
-        if (input == null) return "";
-        input = input.trim();
-        if (input.matches("\\d{1,2}/\\d{1,2}/\\d{4}")) {
-            String[] p = input.split("/");
-            String day = p[0].length() == 1 ? "0" + p[0] : p[0];
-            String month = p[1].length() == 1 ? "0" + p[1] : p[1];
-            return p[2] + "-" + month + "-" + day;
+    private String toSqlDateString(String input) {
+        if (input == null || input.trim().isEmpty()) return null;
+        String s = input.trim().replace('/', '-');
+        try {
+            return LocalDate.parse(s, UI_DATE_FMT).format(SQL_DATE_FMT);
+        } catch (Exception ex1) {
+            try {
+                return LocalDate.parse(s, SQL_DATE_FMT).format(SQL_DATE_FMT);
+            } catch (Exception ex2) {
+                return null;
+            }
         }
-        return input;
+    }
+
+    private String toUiDateString(String dbDate) {
+        if (dbDate == null || dbDate.trim().isEmpty()) return "";
+        String s = dbDate.trim();
+        if (s.length() >= 10) s = s.substring(0, 10);
+        s = s.replace('/', '-');
+        try {
+            return LocalDate.parse(s, SQL_DATE_FMT).format(UI_DATE_FMT);
+        } catch (Exception ex1) {
+            try {
+                return LocalDate.parse(s, UI_DATE_FMT).format(UI_DATE_FMT);
+            } catch (Exception ex2) {
+                return dbDate;
+            }
+        }
     }
 
     public static void main(String[] args) {

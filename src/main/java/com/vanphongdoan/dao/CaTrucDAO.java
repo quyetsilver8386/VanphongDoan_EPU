@@ -59,7 +59,7 @@ public class CaTrucDAO {
             try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
                 for (int i = 0; i < 5; i++) {
                     LocalDate ngay = ngayThuHai.plusDays(i);
-                    String strNgay = ngay.toString(); // YYYY-MM-DD
+                    String strNgay = ngay.toString();
                     String thu = dsThu[i];
 
                     // Ca Sáng
@@ -109,7 +109,7 @@ public class CaTrucDAO {
 
     // 4. THÀNH VIÊN HỦY ĐĂNG KÝ CA TRỰC (Chỉ hủy được ca của chính mình)
     public boolean huyDangKyCaTruc(int idCa, String maSV) {
-        String sql = "UPDATE CaTruc SET MaSV = NULL, HoTen = NULL, TrangThai = N'Mở đăng ký' "
+        String sql = "UPDATE CaTruc SET MaSV = NULL, HoTen = NULL, TrangThai = N'Mở đăng ký', GhiChu = NULL "
                    + "WHERE ID_CaTruc = ? AND MaSV = ?";
         Connection conn = DatabaseConnection.getConnection();
         if (conn == null) return false;
@@ -131,12 +131,15 @@ public class CaTrucDAO {
         Connection conn = DatabaseConnection.getConnection();
         if (conn == null) return false;
 
+        String maSV = (ct.getMaSV() == null || ct.getMaSV().trim().isEmpty()) ? null : ct.getMaSV().trim();
+        String hoTen = (ct.getHoTen() == null || ct.getHoTen().trim().isEmpty()) ? null : ct.getHoTen().trim();
+
         try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setString(1, ct.getBuoiTruc());
             pstmt.setString(2, ct.getNgayTruc());
             pstmt.setString(3, ct.getThu());
-            pstmt.setString(4, ct.getMaSV());
-            pstmt.setString(5, ct.getHoTen());
+            pstmt.setString(4, maSV);
+            pstmt.setString(5, hoTen);
             pstmt.setString(6, ct.getTrangThai());
             pstmt.setString(7, ct.getGhiChu());
             return pstmt.executeUpdate() > 0;
@@ -146,19 +149,22 @@ public class CaTrucDAO {
         }
     }
 
-    // 6. CẬP NHẬT THÔNG TIN CA TRỰC
+    // 6. CẬP NHẬT THÔNG TIN CA TRỰC (Ép MaSV rỗng về NULL để khớp FK_CaTruc_NhanSu)
     public boolean update(CaTruc ct) {
         String sql = "UPDATE CaTruc SET BuoiTruc = ?, NgayTruc = ?, Thu = ?, MaSV = ?, HoTen = ?, TrangThai = ?, GhiChu = ? "
                    + "WHERE ID_CaTruc = ?";
         Connection conn = DatabaseConnection.getConnection();
         if (conn == null) return false;
 
+        String maSV = (ct.getMaSV() == null || ct.getMaSV().trim().isEmpty()) ? null : ct.getMaSV().trim();
+        String hoTen = (ct.getHoTen() == null || ct.getHoTen().trim().isEmpty()) ? null : ct.getHoTen().trim();
+
         try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setString(1, ct.getBuoiTruc());
             pstmt.setString(2, ct.getNgayTruc());
             pstmt.setString(3, ct.getThu());
-            pstmt.setString(4, ct.getMaSV());
-            pstmt.setString(5, ct.getHoTen());
+            pstmt.setString(4, maSV);
+            pstmt.setString(5, hoTen);
             pstmt.setString(6, ct.getTrangThai());
             pstmt.setString(7, ct.getGhiChu());
             pstmt.setInt(8, ct.getIdCa());
@@ -222,23 +228,27 @@ public class CaTrucDAO {
         }
         return list;
     }
-    public boolean khoiTaoLichTuan(java.time.LocalDate mondayOfWeek) {
+
+    // 9. KHỞI TẠO LỊCH TUẦN KIỂM TRA TRÙNG CA
+    public boolean khoiTaoLichTuan(LocalDate mondayOfWeek) {
         String checkSql = "SELECT COUNT(*) FROM CaTruc WHERE NgayTruc = ? AND BuoiTruc = ?";
         String insertSql = "INSERT INTO CaTruc (NgayTruc, BuoiTruc, SoLuongToiDa, Thu, TrangThai) VALUES (?, ?, 1, ?, N'Mở đăng ký')";
-        
-        try (java.sql.Connection conn = com.vanphongdoan.config.DatabaseConnection.getConnection();
-             java.sql.PreparedStatement psCheck = conn.prepareStatement(checkSql);
-             java.sql.PreparedStatement psInsert = conn.prepareStatement(insertSql)) {
-            
-            for (int i = 0; i < 5; i++) { // Thứ 2 (i=0) đến Thứ 6 (i=4)
-                java.time.LocalDate date = mondayOfWeek.plusDays(i);
+
+        Connection conn = DatabaseConnection.getConnection();
+        if (conn == null) return false;
+
+        try (PreparedStatement psCheck = conn.prepareStatement(checkSql);
+             PreparedStatement psInsert = conn.prepareStatement(insertSql)) {
+
+            for (int i = 0; i < 5; i++) {
+                LocalDate date = mondayOfWeek.plusDays(i);
                 java.sql.Date sqlDate = java.sql.Date.valueOf(date);
                 String thu = "Thứ " + (i + 2);
 
                 // 1. Ca Sáng
                 psCheck.setDate(1, sqlDate);
                 psCheck.setString(2, "Sáng");
-                try (java.sql.ResultSet rs = psCheck.executeQuery()) {
+                try (ResultSet rs = psCheck.executeQuery()) {
                     if (rs.next() && rs.getInt(1) == 0) {
                         psInsert.setDate(1, sqlDate);
                         psInsert.setString(2, "Sáng");
@@ -250,7 +260,7 @@ public class CaTrucDAO {
                 // 2. Ca Chiều
                 psCheck.setDate(1, sqlDate);
                 psCheck.setString(2, "Chiều");
-                try (java.sql.ResultSet rs = psCheck.executeQuery()) {
+                try (ResultSet rs = psCheck.executeQuery()) {
                     if (rs.next() && rs.getInt(1) == 0) {
                         psInsert.setDate(1, sqlDate);
                         psInsert.setString(2, "Chiều");
@@ -263,6 +273,40 @@ public class CaTrucDAO {
             return true;
         } catch (Exception e) {
             System.err.println(">>> LỖI KHỞI TẠO LỊCH TUẦN: " + e.getMessage());
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    // 10. ĐỒNG Ý DUYỆT HỦY CA TRỰC: xóa người trực, xóa lý do xin hủy và mở lại ca trống
+    public boolean duyetHuyCaTruc(int idCaTruc) {
+        String sql = "UPDATE CaTruc "
+                   + "SET MaSV = NULL, HoTen = NULL, TrangThai = N'Mở đăng ký', GhiChu = NULL "
+                   + "WHERE ID_CaTruc = ?";
+        Connection conn = DatabaseConnection.getConnection();
+        if (conn == null) return false;
+
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, idCaTruc);
+            return ps.executeUpdate() > 0;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    // 11. TỪ CHỐI YÊU CẦU HỦY: giữ nguyên thành viên trực và xóa ghi chú xin hủy
+    public boolean tuChoiHuyCaTruc(int idCaTruc) {
+        String sql = "UPDATE CaTruc "
+                   + "SET TrangThai = N'Đã có người đăng ký', GhiChu = NULL "
+                   + "WHERE ID_CaTruc = ?";
+        Connection conn = DatabaseConnection.getConnection();
+        if (conn == null) return false;
+
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, idCaTruc);
+            return ps.executeUpdate() > 0;
+        } catch (Exception e) {
             e.printStackTrace();
             return false;
         }

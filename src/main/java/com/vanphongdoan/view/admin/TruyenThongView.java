@@ -13,8 +13,12 @@ import javax.swing.border.TitledBorder;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -43,6 +47,9 @@ public class TruyenThongView extends JFrame {
     private DefaultTableModel tableModel;
 
     private List<Object[]> danhSachAnPham = new ArrayList<>();
+
+    private static final DateTimeFormatter UI_DATE_FMT = DateTimeFormatter.ofPattern("dd-MM-yyyy");
+    private static final DateTimeFormatter SQL_DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
     private JMenuItem menuNhanSu;
     private JMenuItem menuCaTruc;
@@ -143,9 +150,36 @@ public class TruyenThongView extends JFrame {
         cbNguoiPhuTrach.setEditable(true);
         cbNguoiPhuTrach.setPreferredSize(new Dimension(0, 28));
 
-        txtDeadline = new JTextField();
+        txtDeadline = new JTextField() {
+            private final String placeholder = "dd-MM-yyyy";
+
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                if (getText().isEmpty() && !isFocusOwner()) {
+                    Graphics2D g2 = (Graphics2D) g.create();
+                    g2.setColor(new Color(148, 163, 184));
+                    g2.setFont(getFont().deriveFont(Font.PLAIN));
+                    Insets ins = getInsets();
+                    int y = (getHeight() + g2.getFontMetrics().getAscent() - g2.getFontMetrics().getDescent()) / 2;
+                    g2.drawString(placeholder, ins.left + 2, y);
+                    g2.dispose();
+                }
+            }
+        };
         txtDeadline.setPreferredSize(new Dimension(0, 28));
-        txtDeadline.setToolTipText("Nhập định dạng YYYY-MM-DD hoặc DD/MM/YYYY");
+        txtDeadline.setToolTipText("Nhập ngày-tháng-năm theo định dạng dd-MM-yyyy (VD: 12-12-2026)");
+        txtDeadline.addFocusListener(new FocusAdapter() {
+            @Override
+            public void focusGained(FocusEvent e) {
+                txtDeadline.repaint();
+            }
+
+            @Override
+            public void focusLost(FocusEvent e) {
+                txtDeadline.repaint();
+            }
+        });
 
         // Đồng bộ 4 trạng thái với NhiemVuTruyenThongDialog của Thành viên
         cbTrangThai = new JComboBox<>(new String[]{"Mới phân công", "Đang làm", "Đang chờ", "Đã hoàn thành"});
@@ -177,7 +211,7 @@ public class TruyenThongView extends JFrame {
         panelLeft.add(cbNguoiPhuTrach, gbc);
 
         gbc.gridy = row++;
-        panelLeft.add(new JLabel("Thời hạn hoàn thành (YYYY-MM-DD):"), gbc);
+        panelLeft.add(new JLabel("Thời hạn hoàn thành (dd-MM-yyyy):"), gbc);
         gbc.gridy = row++;
         panelLeft.add(txtDeadline, gbc);
 
@@ -299,16 +333,41 @@ public class TruyenThongView extends JFrame {
         }
     }
 
-    private String chuanHoaNgay(String input) {
-        if (input == null) return "";
-        input = input.trim();
-        if (input.matches("\\d{1,2}/\\d{1,2}/\\d{4}")) {
-            String[] p = input.split("/");
-            String day = p[0].length() == 1 ? "0" + p[0] : p[0];
-            String month = p[1].length() == 1 ? "0" + p[1] : p[1];
-            return p[2] + "-" + month + "-" + day;
+    // Chuyển dd-MM-yyyy (hoặc dd/MM/yyyy) -> yyyy-MM-dd để lưu SQL Server; trả về "" nếu bỏ trống, null nếu sai định dạng
+    private String toSqlDateString(String input) {
+        if (input == null || input.trim().isEmpty()) {
+            return "";
         }
-        return input;
+        String s = input.trim().replace('/', '-');
+        try {
+            return LocalDate.parse(s, UI_DATE_FMT).format(SQL_DATE_FMT);
+        } catch (Exception ex1) {
+            try {
+                return LocalDate.parse(s, SQL_DATE_FMT).format(SQL_DATE_FMT);
+            } catch (Exception ex2) {
+                return null;
+            }
+        }
+    }
+
+    // Chuyển yyyy-MM-dd từ SQL Server -> dd-MM-yyyy để hiển thị lên giao diện
+    private String toUiDateString(String dbDate) {
+        if (dbDate == null || dbDate.trim().isEmpty()) {
+            return "";
+        }
+        String s = dbDate.trim().replace('/', '-');
+        if (s.length() >= 10) {
+            s = s.substring(0, 10);
+        }
+        try {
+            return LocalDate.parse(s, SQL_DATE_FMT).format(UI_DATE_FMT);
+        } catch (Exception ex1) {
+            try {
+                return LocalDate.parse(s, UI_DATE_FMT).format(UI_DATE_FMT);
+            } catch (Exception ex2) {
+                return dbDate;
+            }
+        }
     }
 
     private JMenuBar createMenuBar() {
@@ -416,7 +475,7 @@ public class TruyenThongView extends JFrame {
                     txtIdBaiViet.setText(table.getValueAt(row, 0).toString());
                     txtTieuDe.setText(table.getValueAt(row, 1).toString());
                     cbNguoiPhuTrach.setSelectedItem(table.getValueAt(row, 2).toString());
-                    txtDeadline.setText(table.getValueAt(row, 3).toString());
+                    txtDeadline.setText(toUiDateString(table.getValueAt(row, 3).toString()));
                     cbTrangThai.setSelectedItem(table.getValueAt(row, 4).toString());
                     txtNoiDung.setText(table.getValueAt(row, 5).toString());
                 }
@@ -430,18 +489,25 @@ public class TruyenThongView extends JFrame {
                 txtTieuDe.requestFocus();
                 return;
             }
+            String deadlineSql = toSqlDateString(txtDeadline.getText());
+            if (deadlineSql == null) {
+                JOptionPane.showMessageDialog(this,
+                        "Thời hạn hoàn thành không hợp lệ! Vui lòng nhập theo dạng dd-MM-yyyy (VD: 12-12-2026) hoặc để trống.",
+                        "Cảnh báo", JOptionPane.WARNING_MESSAGE);
+                txtDeadline.requestFocus();
+                return;
+            }
             String phuTrach = cbNguoiPhuTrach.getEditor().getItem() != null
                     ? cbNguoiPhuTrach.getEditor().getItem().toString().trim() : "";
-            String deadline = chuanHoaNgay(txtDeadline.getText());
             String trangThai = cbTrangThai.getSelectedItem().toString();
-            String moTa = txtNoiDung.getText().trim();
+            String ghiChu = txtNoiDung.getText().trim();
 
-            if (truyenThongDAO.insert(tieuDe, phuTrach, deadline, trangThai, moTa)) {
+            if (truyenThongDAO.insert(tieuDe, phuTrach, deadlineSql, trangThai, ghiChu)) {
                 loadDataFromDB();
                 JOptionPane.showMessageDialog(this, "Thêm nhiệm vụ truyền thông vào CSDL thành công!");
                 clearForm();
             } else {
-                JOptionPane.showMessageDialog(this, "Thêm thất bại! Kiểm tra định dạng ngày (YYYY-MM-DD).", "Lỗi", JOptionPane.ERROR_MESSAGE);
+                JOptionPane.showMessageDialog(this, "Thêm thất bại! Kiểm tra lại dữ liệu kết nối CSDL.", "Lỗi", JOptionPane.ERROR_MESSAGE);
             }
         });
 
@@ -451,15 +517,27 @@ public class TruyenThongView extends JFrame {
                 JOptionPane.showMessageDialog(this, "Vui lòng chọn dòng cần cập nhật!", "Thông báo", JOptionPane.WARNING_MESSAGE);
                 return;
             }
-            int id = Integer.parseInt(idCanSua);
             String tieuDe = txtTieuDe.getText().trim();
+            if (tieuDe.isEmpty()) {
+                JOptionPane.showMessageDialog(this, "Vui lòng nhập tiêu đề bài viết!", "Cảnh báo", JOptionPane.WARNING_MESSAGE);
+                txtTieuDe.requestFocus();
+                return;
+            }
+            String deadlineSql = toSqlDateString(txtDeadline.getText());
+            if (deadlineSql == null) {
+                JOptionPane.showMessageDialog(this,
+                        "Thời hạn hoàn thành không hợp lệ! Vui lòng nhập theo dạng dd-MM-yyyy (VD: 12-12-2026) hoặc để trống.",
+                        "Cảnh báo", JOptionPane.WARNING_MESSAGE);
+                txtDeadline.requestFocus();
+                return;
+            }
+            int id = Integer.parseInt(idCanSua);
             String phuTrach = cbNguoiPhuTrach.getEditor().getItem() != null
                     ? cbNguoiPhuTrach.getEditor().getItem().toString().trim() : "";
-            String deadline = chuanHoaNgay(txtDeadline.getText());
             String trangThai = cbTrangThai.getSelectedItem().toString();
-            String moTa = txtNoiDung.getText().trim();
+            String ghiChu = txtNoiDung.getText().trim();
 
-            if (truyenThongDAO.update(id, tieuDe, phuTrach, deadline, trangThai, moTa)) {
+            if (truyenThongDAO.update(id, tieuDe, phuTrach, deadlineSql, trangThai, ghiChu)) {
                 loadDataFromDB();
                 JOptionPane.showMessageDialog(this, "Cập nhật thành công!");
             } else {
@@ -503,6 +581,7 @@ public class TruyenThongView extends JFrame {
         txtNoiDung.setText("");
         cbTrangThai.setSelectedIndex(0);
         table.clearSelection();
+        txtDeadline.repaint();
     }
 
     private void loadDataFromDB() {
@@ -527,7 +606,14 @@ public class TruyenThongView extends JFrame {
             if (!keyword.isEmpty() && !tieuDe.contains(keyword) && !phuTrach.contains(keyword)) {
                 continue;
             }
-            tableModel.addRow(r);
+            tableModel.addRow(new Object[]{
+                    r[0],
+                    r[1],
+                    r[2],
+                    toUiDateString(r[3].toString()),
+                    r[4],
+                    r[5]
+            });
         }
     }
 

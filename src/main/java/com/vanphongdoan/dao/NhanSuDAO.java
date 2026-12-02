@@ -194,13 +194,21 @@ public class NhanSuDAO {
         return null;
     }
 
-    // 8. LẤY THÔNG TIN PHÂN QUYỀN
-    public PhanQuyen getPhanQuyenByUsername(String username) {
-        if (username == null || username.trim().isEmpty()) return null;
-        String sql = "SELECT * FROM PhanQuyenBanDieuHanh WHERE LTRIM(RTRIM(TenDangNhap)) = ?";
+    // 8. LẤY THÔNG TIN PHÂN QUYỀN (Tra cứu được bằng cả TenDangNhap lẫn MaSV)
+    public PhanQuyen getPhanQuyenByUsername(String usernameOrMaSV) {
+        if (usernameOrMaSV == null || usernameOrMaSV.trim().isEmpty()) return null;
+        String key = usernameOrMaSV.trim();
+        String sql = "SELECT pq.TenDangNhap, pq.QuyenDoiNgoai, pq.QuyenSuKien, pq.QuyenTruyenThong, pq.QuyenXuatBaoCao "
+                   + "FROM PhanQuyenBanDieuHanh pq "
+                   + "LEFT JOIN NhanSu ns ON LTRIM(RTRIM(pq.TenDangNhap)) = LTRIM(RTRIM(ns.MaSV)) "
+                   + "WHERE LTRIM(RTRIM(pq.TenDangNhap)) = ? "
+                   + "   OR LTRIM(RTRIM(ns.TenDangNhap)) = ? "
+                   + "   OR LTRIM(RTRIM(ns.MaSV)) = ?";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, username.trim());
+            ps.setString(1, key);
+            ps.setString(2, key);
+            ps.setString(3, key);
 
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
@@ -219,32 +227,70 @@ public class NhanSuDAO {
         return null;
     }
 
-    // 9. LƯU THÔNG TIN PHÂN QUYỀN
+    // 9. LƯU THÔNG TIN PHÂN QUYỀN (Ánh xạ sang MaSV để khớp khóa ngoại FK_PhanQuyen_NhanSu)
     public boolean savePhanQuyen(PhanQuyen pq) {
-        if (pq == null || pq.getTenDangNhap() == null) return false;
-        String user = pq.getTenDangNhap().trim();
-        String sql = "IF EXISTS (SELECT 1 FROM PhanQuyenBanDieuHanh WHERE LTRIM(RTRIM(TenDangNhap)) = ?) " +
-                     "    UPDATE PhanQuyenBanDieuHanh SET QuyenDoiNgoai = ?, QuyenSuKien = ?, QuyenTruyenThong = ?, QuyenXuatBaoCao = ? WHERE LTRIM(RTRIM(TenDangNhap)) = ? " +
-                     "ELSE " +
-                     "    INSERT INTO PhanQuyenBanDieuHanh (TenDangNhap, QuyenDoiNgoai, QuyenSuKien, QuyenTruyenThong, QuyenXuatBaoCao) VALUES (?, ?, ?, ?, ?)";
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, user);
-            ps.setBoolean(2, pq.isQuyenDoiNgoai());
-            ps.setBoolean(3, pq.isQuyenSuKien());
-            ps.setBoolean(4, pq.isQuyenTruyenThong());
-            ps.setBoolean(5, pq.isQuyenXuatBaoCao());
-            ps.setString(6, user);
+        if (pq == null || pq.getTenDangNhap() == null || pq.getTenDangNhap().trim().isEmpty()) {
+            return false;
+        }
+        String inputUser = pq.getTenDangNhap().trim();
 
-            ps.setString(7, user);
-            ps.setBoolean(8, pq.isQuyenDoiNgoai());
-            ps.setBoolean(9, pq.isQuyenSuKien());
-            ps.setBoolean(10, pq.isQuyenTruyenThong());
-            ps.setBoolean(11, pq.isQuyenXuatBaoCao());
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            if (conn == null) return false;
 
-            return ps.executeUpdate() > 0;
+            // Tìm đúng MaSV trong bảng NhanSu vì cột TenDangNhap của PhanQuyenBanDieuHanh tham chiếu tới NhanSu(MaSV)
+            String targetMaSV = inputUser;
+            String findMaSvSql = "SELECT MaSV FROM NhanSu "
+                               + "WHERE LTRIM(RTRIM(TenDangNhap)) = ? OR LTRIM(RTRIM(MaSV)) = ?";
+            try (PreparedStatement psFind = conn.prepareStatement(findMaSvSql)) {
+                psFind.setString(1, inputUser);
+                psFind.setString(2, inputUser);
+                try (ResultSet rs = psFind.executeQuery()) {
+                    if (rs.next() && rs.getString("MaSV") != null) {
+                        targetMaSV = rs.getString("MaSV").trim();
+                    }
+                }
+            }
+
+            // Kiểm tra tài khoản đã có bản ghi phân quyền theo MaSV chưa
+            boolean exists = false;
+            String checkSql = "SELECT COUNT(*) FROM PhanQuyenBanDieuHanh WHERE LTRIM(RTRIM(TenDangNhap)) = ?";
+            try (PreparedStatement psCheck = conn.prepareStatement(checkSql)) {
+                psCheck.setString(1, targetMaSV);
+                try (ResultSet rs = psCheck.executeQuery()) {
+                    if (rs.next()) {
+                        exists = rs.getInt(1) > 0;
+                    }
+                }
+            }
+
+            if (exists) {
+                String updateSql = "UPDATE PhanQuyenBanDieuHanh "
+                                 + "SET QuyenDoiNgoai = ?, QuyenSuKien = ?, QuyenTruyenThong = ?, QuyenXuatBaoCao = ? "
+                                 + "WHERE LTRIM(RTRIM(TenDangNhap)) = ?";
+                try (PreparedStatement psUpd = conn.prepareStatement(updateSql)) {
+                    psUpd.setBoolean(1, pq.isQuyenDoiNgoai());
+                    psUpd.setBoolean(2, pq.isQuyenSuKien());
+                    psUpd.setBoolean(3, pq.isQuyenTruyenThong());
+                    psUpd.setBoolean(4, pq.isQuyenXuatBaoCao());
+                    psUpd.setString(5, targetMaSV);
+                    return psUpd.executeUpdate() > 0;
+                }
+            } else {
+                String insertSql = "INSERT INTO PhanQuyenBanDieuHanh "
+                                 + "(TenDangNhap, QuyenDoiNgoai, QuyenSuKien, QuyenTruyenThong, QuyenXuatBaoCao) "
+                                 + "VALUES (?, ?, ?, ?, ?)";
+                try (PreparedStatement psIns = conn.prepareStatement(insertSql)) {
+                    psIns.setString(1, targetMaSV);
+                    psIns.setBoolean(2, pq.isQuyenDoiNgoai());
+                    psIns.setBoolean(3, pq.isQuyenSuKien());
+                    psIns.setBoolean(4, pq.isQuyenTruyenThong());
+                    psIns.setBoolean(5, pq.isQuyenXuatBaoCao());
+                    return psIns.executeUpdate() > 0;
+                }
+            }
         } catch (Exception e) {
             e.printStackTrace();
+            JOptionPane.showMessageDialog(null, "Chi tiết lỗi SQL khi lưu phân quyền:\n" + e.getMessage(), "Lỗi CSDL", JOptionPane.ERROR_MESSAGE);
             return false;
         }
     }

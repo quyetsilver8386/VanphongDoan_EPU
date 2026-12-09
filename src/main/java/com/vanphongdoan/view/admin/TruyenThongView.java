@@ -318,7 +318,7 @@ public class TruyenThongView extends JFrame {
 
     private void loadDanhSachNguoiPhuTrach() {
         cbNguoiPhuTrach.removeAllItems();
-        List<NhanSu> list = nhanSuDAO.getAllNhanSu();
+        List<NhanSu> list = nhanSuDAO.getAllThanhVien();
         if (list != null) {
             for (NhanSu ns : list) {
                 if (ns.getIdBan() != null && ns.getIdBan() == 3) {

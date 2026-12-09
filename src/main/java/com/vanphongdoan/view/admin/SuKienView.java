@@ -517,7 +517,7 @@ public class SuKienView extends JFrame {
 
     private void loadNhanSuToComboBox() {
         cbNhanSuThamGia.removeAllItems();
-        List<NhanSu> list = nhanSuDAO.getAllNhanSu();
+        List<NhanSu> list = nhanSuDAO.getAllThanhVien();
         if (list == null) return;
         for (NhanSu ns : list) {
             cbNhanSuThamGia.addItem(ns.getMaSV() + " - " + ns.getHoTen());

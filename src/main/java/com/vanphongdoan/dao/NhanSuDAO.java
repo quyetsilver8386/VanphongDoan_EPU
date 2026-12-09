@@ -7,11 +7,28 @@ import com.vanphongdoan.model.PhanQuyen;
 import javax.swing.*;
 import java.sql.*;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class NhanSuDAO {
 
-    // 1. LẤY TOÀN BỘ DANH SÁCH NHÂN SỰ
+    // Đọc danh sách tên cột thực tế của bảng NhanSu để tránh lỗi lệch schema (VaiTro, Khoa)
+    private Set<String> getNhanSuColumns(Connection conn) {
+        Set<String> cols = new HashSet<>();
+        try (PreparedStatement ps = conn.prepareStatement("SELECT TOP 0 * FROM NhanSu");
+             ResultSet rs = ps.executeQuery()) {
+            ResultSetMetaData meta = rs.getMetaData();
+            for (int i = 1; i <= meta.getColumnCount(); i++) {
+                cols.add(meta.getColumnName(i).toLowerCase());
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return cols;
+    }
+
+    // 1. LẤY TOÀN BỘ DANH SÁCH NHÂN SỰ (Dùng cho màn hình Quản lý nhân sự)
     public List<NhanSu> getAllNhanSu() {
         List<NhanSu> list = new ArrayList<>();
         String sql = "SELECT * FROM NhanSu";
@@ -51,35 +68,103 @@ public class NhanSuDAO {
         return list;
     }
 
-    // 3. THÊM MỚI NHÂN SỰ (Kiểm tra trùng & thông báo tiếng Việt rõ ràng)
-    public boolean insertNhanSu(NhanSu ns) {
-        String sql = "INSERT INTO NhanSu (MaSV, MatKhau, HoTen, Khoa, Lop, SoDienThoai, TrangThai, ID_VaiTro, ID_Ban, TenDangNhap, VaiTro) "
-                   + "VALUES (?, '123456', ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    // 2B. LẤY DANH SÁCH CHỈ GỒM THÀNH VIÊN ĐANG HOẠT ĐỘNG (ID_VaiTro = 3) ĐỂ PHÂN CÔNG
+    public List<NhanSu> getAllThanhVien() {
+        List<NhanSu> list = new ArrayList<>();
+        String sql = "SELECT * FROM NhanSu WHERE ID_VaiTro = 3 AND TrangThai = 1";
+
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+
+            while (rs.next()) {
+                list.add(mapResultSetToNhanSu(rs));
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return list;
+    }
+
+    // 2C. LẤY DANH SÁCH THÀNH VIÊN ĐANG HOẠT ĐỘNG THEO BAN (ID_VaiTro = 3)
+    public List<NhanSu> getThanhVienByBan(Integer idBan) {
+        List<NhanSu> list = new ArrayList<>();
+        if (idBan == null || idBan == 0) {
+            return getAllThanhVien();
+        }
+        String sql = "SELECT * FROM NhanSu WHERE ID_VaiTro = 3 AND TrangThai = 1 AND ID_Ban = ?";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
 
-            ps.setString(1, ns.getMaSV());
-            ps.setString(2, ns.getHoTen());
-            ps.setString(3, ns.getKhoa());
-            ps.setString(4, ns.getLop());
-            ps.setString(5, ns.getSoDienThoai());
-            ps.setBoolean(6, ns.isTrangThai());
-            ps.setInt(7, ns.getIdVaiTro());
-
-            if (ns.getIdBan() != null && ns.getIdBan() > 0) {
-                ps.setInt(8, ns.getIdBan());
-            } else {
-                ps.setNull(8, Types.INTEGER);
+            ps.setInt(1, idBan);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    list.add(mapResultSetToNhanSu(rs));
+                }
             }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return list;
+    }
 
-            ps.setString(9, ns.getTenDangNhap());
+    // 3. THÊM MỚI NHÂN SỰ (Lưu mật khẩu thuần, mặc định 123456 & kiểm tra cột động)
+    public boolean insertNhanSu(NhanSu ns) {
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            if (conn == null) return false;
 
-            String tenVaiTro = "Thành viên";
-            if (ns.getIdVaiTro() == 1) tenVaiTro = "Admin";
-            else if (ns.getIdVaiTro() == 2) tenVaiTro = "Ban Điều hành";
-            ps.setString(10, tenVaiTro);
+            Set<String> cols = getNhanSuColumns(conn);
+            boolean hasKhoa = cols.contains("khoa");
+            boolean hasVaiTro = cols.contains("vaitro");
 
-            return ps.executeUpdate() > 0;
+            StringBuilder sql = new StringBuilder(
+                "INSERT INTO NhanSu (MaSV, MatKhau, HoTen, Lop, SoDienThoai, TrangThai, ID_VaiTro, ID_Ban, TenDangNhap"
+            );
+            StringBuilder values = new StringBuilder("VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?");
+
+            if (hasKhoa) {
+                sql.append(", Khoa");
+                values.append(", ?");
+            }
+            if (hasVaiTro) {
+                sql.append(", VaiTro");
+                values.append(", ?");
+            }
+            sql.append(") ").append(values).append(")");
+
+            try (PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+                String rawPass = (ns.getMatKhau() != null && !ns.getMatKhau().trim().isEmpty())
+                        ? ns.getMatKhau().trim() : "123456";
+
+                int idx = 1;
+                ps.setString(idx++, ns.getMaSV());
+                ps.setString(idx++, rawPass);
+                ps.setString(idx++, ns.getHoTen());
+                ps.setString(idx++, ns.getLop());
+                ps.setString(idx++, ns.getSoDienThoai());
+                ps.setBoolean(idx++, ns.isTrangThai());
+                ps.setInt(idx++, ns.getIdVaiTro());
+
+                if (ns.getIdBan() != null && ns.getIdBan() > 0) {
+                    ps.setInt(idx++, ns.getIdBan());
+                } else {
+                    ps.setNull(idx++, Types.INTEGER);
+                }
+
+                ps.setString(idx++, ns.getTenDangNhap());
+
+                if (hasKhoa) {
+                    ps.setString(idx++, ns.getKhoa());
+                }
+                if (hasVaiTro) {
+                    String tenVaiTro = "Thành viên";
+                    if (ns.getIdVaiTro() == 1) tenVaiTro = "Admin";
+                    else if (ns.getIdVaiTro() == 2) tenVaiTro = "Ban Điều hành";
+                    ps.setString(idx++, tenVaiTro);
+                }
+
+                return ps.executeUpdate() > 0;
+            }
         } catch (SQLException e) {
             String msg = e.getMessage();
             if (msg != null && msg.contains("UQ_NhanSu_TenDangNhap")) {
@@ -100,35 +185,55 @@ public class NhanSuDAO {
         }
     }
 
-    // 4. CẬP NHẬT NHÂN SỰ THEO MASV
+    // 4. CẬP NHẬT NHÂN SỰ THEO MASV (Tự động bỏ qua cột Khoa/VaiTro nếu DB không có)
     public boolean updateNhanSu(NhanSu ns) {
-        String sql = "UPDATE NhanSu SET HoTen = ?, Khoa = ?, Lop = ?, SoDienThoai = ?, "
-                   + "ID_VaiTro = ?, ID_Ban = ?, TrangThai = ?, VaiTro = ? WHERE MaSV = ?";
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            if (conn == null) return false;
 
-            ps.setString(1, ns.getHoTen());
-            ps.setString(2, ns.getKhoa());
-            ps.setString(3, ns.getLop());
-            ps.setString(4, ns.getSoDienThoai());
-            ps.setInt(5, ns.getIdVaiTro());
+            Set<String> cols = getNhanSuColumns(conn);
+            boolean hasKhoa = cols.contains("khoa");
+            boolean hasVaiTro = cols.contains("vaitro");
 
-            if (ns.getIdBan() != null && ns.getIdBan() > 0) {
-                ps.setInt(6, ns.getIdBan());
-            } else {
-                ps.setNull(6, Types.INTEGER);
+            StringBuilder sql = new StringBuilder(
+                "UPDATE NhanSu SET HoTen = ?, Lop = ?, SoDienThoai = ?, ID_VaiTro = ?, ID_Ban = ?, TrangThai = ?"
+            );
+            if (hasKhoa) {
+                sql.append(", Khoa = ?");
             }
+            if (hasVaiTro) {
+                sql.append(", VaiTro = ?");
+            }
+            sql.append(" WHERE LTRIM(RTRIM(MaSV)) = ?");
 
-            ps.setBoolean(7, ns.isTrangThai());
+            try (PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+                int idx = 1;
+                ps.setString(idx++, ns.getHoTen());
+                ps.setString(idx++, ns.getLop());
+                ps.setString(idx++, ns.getSoDienThoai());
+                ps.setInt(idx++, ns.getIdVaiTro());
 
-            String tenVaiTro = "Thành viên";
-            if (ns.getIdVaiTro() == 1) tenVaiTro = "Admin";
-            else if (ns.getIdVaiTro() == 2) tenVaiTro = "Ban Điều hành";
-            ps.setString(8, tenVaiTro);
+                if (ns.getIdBan() != null && ns.getIdBan() > 0) {
+                    ps.setInt(idx++, ns.getIdBan());
+                } else {
+                    ps.setNull(idx++, Types.INTEGER);
+                }
 
-            ps.setString(9, ns.getMaSV());
+                ps.setBoolean(idx++, ns.isTrangThai());
 
-            return ps.executeUpdate() > 0;
+                if (hasKhoa) {
+                    ps.setString(idx++, ns.getKhoa());
+                }
+                if (hasVaiTro) {
+                    String tenVaiTro = "Thành viên";
+                    if (ns.getIdVaiTro() == 1) tenVaiTro = "Admin";
+                    else if (ns.getIdVaiTro() == 2) tenVaiTro = "Ban Điều hành";
+                    ps.setString(idx++, tenVaiTro);
+                }
+
+                ps.setString(idx++, ns.getMaSV() != null ? ns.getMaSV().trim() : "");
+
+                return ps.executeUpdate() > 0;
+            }
         } catch (Exception e) {
             JOptionPane.showMessageDialog(null, "Chi tiết lỗi SQL:\n" + e.getMessage(), "Lỗi", JOptionPane.ERROR_MESSAGE);
             e.printStackTrace();
@@ -237,7 +342,6 @@ public class NhanSuDAO {
         try (Connection conn = DatabaseConnection.getConnection()) {
             if (conn == null) return false;
 
-            // Tìm đúng MaSV trong bảng NhanSu vì cột TenDangNhap của PhanQuyenBanDieuHanh tham chiếu tới NhanSu(MaSV)
             String targetMaSV = inputUser;
             String findMaSvSql = "SELECT MaSV FROM NhanSu "
                                + "WHERE LTRIM(RTRIM(TenDangNhap)) = ? OR LTRIM(RTRIM(MaSV)) = ?";
@@ -251,7 +355,6 @@ public class NhanSuDAO {
                 }
             }
 
-            // Kiểm tra tài khoản đã có bản ghi phân quyền theo MaSV chưa
             boolean exists = false;
             String checkSql = "SELECT COUNT(*) FROM PhanQuyenBanDieuHanh WHERE LTRIM(RTRIM(TenDangNhap)) = ?";
             try (PreparedStatement psCheck = conn.prepareStatement(checkSql)) {
@@ -310,14 +413,14 @@ public class NhanSuDAO {
         }
     }
 
-    // 11. RESET MẬT KHẨU (Khớp cả TenDangNhap và MaSV)
+    // 11. RESET MẬT KHẨU (Lưu dạng văn bản thuần)
     public boolean resetMatKhau(String tenDangNhapOrMaSV, String matKhauMoi) {
-        String sql = "UPDATE NhanSu SET MatKhau = ? WHERE TenDangNhap = ? OR MaSV = ?";
+        String sql = "UPDATE NhanSu SET MatKhau = ? WHERE LTRIM(RTRIM(TenDangNhap)) = ? OR LTRIM(RTRIM(MaSV)) = ?";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, matKhauMoi);
-            ps.setString(2, tenDangNhapOrMaSV);
-            ps.setString(3, tenDangNhapOrMaSV);
+            ps.setString(1, matKhauMoi.trim());
+            ps.setString(2, tenDangNhapOrMaSV.trim());
+            ps.setString(3, tenDangNhapOrMaSV.trim());
             return ps.executeUpdate() > 0;
         } catch (Exception e) {
             e.printStackTrace();
@@ -348,17 +451,17 @@ public class NhanSuDAO {
         return ns;
     }
 
-    // 12. ĐỔI MẬT KHẨU CHO THÀNH VIÊN
+    // 12. ĐỔI MẬT KHẨU CHO THÀNH VIÊN (Lưu dạng văn bản thuần)
     public boolean doiMatKhau(String tenDangNhap, String matKhauCu, String matKhauMoi) {
-        String sql = "UPDATE NhanSu SET MatKhau = ? WHERE (TenDangNhap = ? OR MaSV = ?) AND MatKhau = ?";
+        String sql = "UPDATE NhanSu SET MatKhau = ? WHERE (LTRIM(RTRIM(TenDangNhap)) = ? OR LTRIM(RTRIM(MaSV)) = ?) AND LTRIM(RTRIM(MatKhau)) = ?";
         Connection conn = DatabaseConnection.getConnection();
         if (conn == null) return false;
 
         try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
-            pstmt.setString(1, matKhauMoi);
-            pstmt.setString(2, tenDangNhap);
-            pstmt.setString(3, tenDangNhap);
-            pstmt.setString(4, matKhauCu);
+            pstmt.setString(1, matKhauMoi.trim());
+            pstmt.setString(2, tenDangNhap.trim());
+            pstmt.setString(3, tenDangNhap.trim());
+            pstmt.setString(4, matKhauCu.trim());
 
             return pstmt.executeUpdate() > 0;
         } catch (Exception e) {

@@ -431,7 +431,7 @@ public class CaTrucView extends JFrame {
 
     private void loadNhanSuToComboBox() {
         cbChonNhanSu.removeAllItems();
-        List<NhanSu> list = nhanSuDAO.getAllNhanSu();
+        List<NhanSu> list = nhanSuDAO.getAllThanhVien();
         for (NhanSu ns : list) {
             cbChonNhanSu.addItem(ns.getMaSV() + " - " + ns.getHoTen());
         }
